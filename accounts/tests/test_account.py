@@ -14,7 +14,7 @@ from django.urls import reverse
 
 from accounts import flow
 from accounts.account import history
-from audit.log import AuditError, Log
+from audit.log import AuditError, Log, OutcomeNotLogged
 from accounts.models import ExternalIdentity, LoginFailure, RecoveryCode, TOTPDevice
 
 from .base import PASSWORD, AccountTestCase
@@ -74,6 +74,19 @@ class AccountPageTests(AccountTestCase):
         self.assertEqual(len(codes), 10)
         self.assertEqual(RecoveryCode.objects.filter(user=self.user).count(), 10)
         self.assertEqual(self.audit('auth.2fa.codes')[-1]['phase'], 'ok')
+
+    def test_new_codes_are_shown_when_only_their_audit_outcome_is_lost(self):
+        real = Log.do
+
+        def do(log, action, *a, **kw):
+            out = real(log, action, *a, **kw)
+            if action == 'auth.2fa.codes':
+                raise OutcomeNotLogged('disk full')
+            return out
+        with mock.patch.object(Log, 'do', do):
+            r = self.client.post(reverse('accounts:recovery'), {'current_password': PASSWORD})
+        self.assertEqual(len(re.findall(r'<li>([a-z2-9-]{19})</li>', r.content.decode())), 10)
+        self.assertContains(r, 'the audit log could not record it')
 
     def test_nothing_is_checked_while_locked_out(self):
         for i in range(5):

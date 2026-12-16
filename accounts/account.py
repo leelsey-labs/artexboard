@@ -13,7 +13,7 @@ from django.urls import reverse, reverse_lazy
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from audit.log import AuditError, read_tail
+from audit.log import AuditError, OutcomeNotLogged, read_tail
 from core.access import member
 from core.text import line
 
@@ -118,13 +118,19 @@ def recovery_view(request):
                 RecoveryCode.objects.filter(user=user).delete()
                 RecoveryCode.objects.bulk_create(RecoveryCode(user=user, digest=totp.recovery_digest(c))
                                                  for c in codes)
+        warning = None
         try:
             audit.done(name, 'auth.2fa.codes', name, {'ip': throttle.client_ip(request)}, store)
-            flow.keep_session(request, user)
-            return page(request, 'accounts/codes.html', {'title': 'Save your recovery codes', 'codes': codes,
-                                                         'next': reverse('accounts:account'), 'signed_in': True})
+            warning = ''
+        except OutcomeNotLogged as exc:  # stored: shown anyway, as they cannot be shown again
+            warning = audit.unrecorded(exc)
         except AuditError as exc:
             form.add_error(None, audit.unavailable(exc))
+        if warning is not None:
+            flow.keep_session(request, user)
+            return page(request, 'accounts/codes.html', {'title': 'Save your recovery codes', 'codes': codes,
+                                                         'next': reverse('accounts:account'), 'signed_in': True,
+                                                         'error': warning})
     return page(request, 'accounts/confirm.html', {
         'title': 'New recovery codes', 'form': form, 'error': error, 'submit': 'Make new codes', 'danger': False,
         'intro': 'Your current recovery codes stop working, used or not, and ten new ones are shown once.'})

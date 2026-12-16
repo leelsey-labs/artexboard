@@ -17,7 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 
-from audit.log import AuditError
+from audit.log import AuditError, OutcomeNotLogged
 
 from . import audit, flow, oidc, qr, throttle, totp
 from .forms import CodeForm, EnrolConfirmForm, EnrolForm, LoginForm
@@ -131,7 +131,8 @@ def _enrol_secret(request, user):
 
 
 def save_device(user, secret, step, actor, action, ip):
-    """Store a confirmed authenticator and fresh recovery codes, replacing any old ones. Returns the codes."""
+    """Store a confirmed authenticator and fresh recovery codes, replacing any old ones. Returns the codes and a
+    warning: once stored, the codes are returned even if the audit outcome is not, as they cannot be shown again."""
     codes = totp.new_recovery_codes()
 
     def store():
@@ -142,7 +143,11 @@ def save_device(user, secret, step, actor, action, ip):
             RecoveryCode.objects.bulk_create(RecoveryCode(user=user, digest=totp.recovery_digest(c)) for c in codes)
 
     name = user.get_username()
-    audit.done(actor, action, name, {'ip': ip, 'recovery_codes': len(codes)}, store)
+    try:
+        audit.done(actor, action, name, {'ip': ip, 'recovery_codes': len(codes)}, store)
+    except OutcomeNotLogged as exc:
+        return codes, audit.unrecorded(exc)
+    return codes, ''
     return codes
 
 
@@ -187,21 +192,28 @@ def enrol_view(request):
             throttle.clear(Kind.CODE, name, ip)
             replacing = flow.device(user) is not None
             try:
-                codes = save_device(user, secret, step, name, 'auth.2fa.replace' if replacing else 'auth.2fa.enrol', ip)
-                request.session.pop(ENROL, None)
-                if signed_in:
-                    flow.keep_session(request, user)
-                if pending:
-                    flow.complete(request, user, f'{pending["method"]}+totp')
-                    next_url = pending['next']
-                else:
-                    next_url = reverse('accounts:account')
-                return page(request, 'accounts/codes.html', {'title': 'Save your recovery codes', 'codes': codes,
-                                                             'next': next_url, 'signed_in': signed_in})
+                codes, warning = save_device(user, secret, step, name,
+                                             'auth.2fa.replace' if replacing else 'auth.2fa.enrol', ip)
             except AuditError as exc:
                 error = audit.unavailable(exc)
-            except flow.LinkRefused as exc:
-                error = f'Single sign-on failed: {exc}.'
+            else:
+                request.session.pop(ENROL, None)
+                next_url = reverse('accounts:account')
+                if signed_in:
+                    flow.keep_session(request, user)
+                elif pending:
+                    # The codes are stored: they are shown even if the sign-in now fails, as they cannot be again.
+                    try:
+                        flow.complete(request, user, f'{pending["method"]}+totp')
+                        next_url = pending['next']
+                    except (AuditError, flow.LinkRefused) as exc:
+                        why = (f'Single sign-on failed: {exc}.' if isinstance(exc, flow.LinkRefused)
+                               else audit.unavailable(exc))
+                        warning = f'{why} Your authenticator is set up: sign in again with it.'
+                        next_url = reverse('accounts:login')
+                return page(request, 'accounts/codes.html', {'title': 'Save your recovery codes', 'codes': codes,
+                                                             'next': next_url, 'signed_in': signed_in,
+                                                             'error': warning})
     return page(request, 'accounts/enrol.html', {
         'title': 'Replace your authenticator' if signed_in and flow.device(user) else 'Set up two-step verification',
         'form': form, 'error': error, 'username': user.get_username(), 'signed_in': signed_in,

@@ -35,3 +35,7 @@ def refused(actor, action, target, detail):
 
 def unavailable(exc):
     return f'Sign-in is unavailable because the audit log cannot be written ({line(str(exc), 200)}).'
+
+
+def unrecorded(exc):
+    return f'This took effect, but the audit log could not record it ({line(str(exc), 200)}). Tell an administrator.'

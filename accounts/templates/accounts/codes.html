@@ -4,6 +4,7 @@
 
 {% block card %}
 {% if not signed_in %}<h1>Save your recovery codes</h1>{% endif %}
+{% if error %}<p class="form-errors" role="alert">{{ error }}</p>{% endif %}
 <p class="lede">If you lose your phone, each code signs you in once in place of the app. This is the only time they are shown: keep them in your password manager.</p>
 <ul class="recovery-codes" aria-label="Recovery codes">{% for code in codes %}<li>{{ code }}</li>{% endfor %}</ul>
 <a class="btn wide" href="{{ next }}">I have saved them</a>

@@ -9,8 +9,9 @@ from django.contrib.auth import get_user_model
 from django.test import RequestFactory
 from django.urls import reverse
 
-from accounts import flow, throttle, totp
+from accounts import audit, flow, throttle, totp
 from accounts.models import LoginFailure, RecoveryCode, TOTPDevice
+from audit.log import AuditError, OutcomeNotLogged
 
 from .base import PASSWORD, AccountTestCase
 
@@ -210,6 +211,34 @@ class EnrolmentTests(AccountTestCase):
         self.assertEqual(TOTPDevice.objects.get(user=self.user).secret, secret)
         self.assertEqual(RecoveryCode.objects.filter(user=self.user).count(), 10)
         self.assertEqual(self.audit('auth.2fa.enrol')[-1]['phase'], 'ok')
+
+    def test_codes_are_shown_when_the_sign_in_after_enrolment_fails(self):
+        self.password_step()
+        self.client.get(reverse('accounts:enrol'))
+        secret = self.client.session['ab_enrol']['secret']
+        with mock.patch('accounts.flow.complete', side_effect=AuditError('disk full')):
+            r = self.client.post(reverse('accounts:enrol'), {'code': self.code(secret)})
+        self.assertEqual(len(r.context['codes']), 10)
+        self.assertContains(r, 'Your authenticator is set up: sign in again with it.')
+        self.assertContains(r, f'href="{reverse("accounts:login")}"')
+        self.assertFalse(self.signed_in())
+
+    def test_codes_are_shown_when_only_their_audit_outcome_is_lost(self):
+        self.password_step()
+        self.client.get(reverse('accounts:enrol'))
+        secret = self.client.session['ab_enrol']['secret']
+        real = audit.done
+
+        def done(actor, action, *a):
+            if action == 'auth.2fa.enrol':
+                real(actor, action, *a)
+                raise OutcomeNotLogged('disk full')
+            return real(actor, action, *a)
+        with mock.patch('accounts.audit.done', side_effect=done):
+            r = self.client.post(reverse('accounts:enrol'), {'code': self.code(secret)})
+        self.assertEqual(len(r.context['codes']), 10)
+        self.assertContains(r, 'the audit log could not record it')
+        self.assertTrue(self.signed_in())
 
     def test_enrolment_is_closed_to_an_account_that_has_an_authenticator(self):
         for required in (True, False):
