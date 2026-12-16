@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Leelsey
+# SPDX-License-Identifier: MIT
+#
+# Run by artexboard-daemon.service when systemd stops restarting it: the daemon cannot report its own end.
+
+[Unit]
+Description=Email that the artexboard daemon has stopped
+
+[Service]
+Type=oneshot
+User=artexboard
+Group=artexboard
+WorkingDirectory=/opt/artexboard
+ExecStart=/opt/artexboard/venv/bin/python manage.py notify_stopped
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/artexboard/data

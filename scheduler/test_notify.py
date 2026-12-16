@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.core import mail
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 
 from runs.models import CheckProfile, Question, Run
@@ -71,6 +72,13 @@ class NotifyTests(TestCase):
             with self.assertRaises(smtplib.SMTPException):
                 notify.notify()
         self.assertEqual(notify.notify(), 1)
+
+    def test_stopped_daemon_email(self):
+        call_command('notify_stopped', stdout=io.StringIO())
+        self.assertEqual(mail.outbox[0].subject, 'artexboard: the daemon has stopped')
+        self.assertIn('https://board.example.test/', mail.outbox[0].body)
+        with override_settings(NOTIFY_EMAILS=[]), self.assertRaises(CommandError):
+            call_command('notify_stopped')
 
     def test_daemon_logs_a_failure_once(self):
         out = io.StringIO()

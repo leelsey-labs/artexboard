@@ -23,7 +23,7 @@
     <li class="queue-item{% if item.tone == 'red' %} red{% elif item.tone == 'quiet' %} quiet{% endif %}">
       <div class="queue-kind">{{ item.kind }}{% if item.sub or item.since %}<small>{% if item.sub %}{{ item.sub }}{% else %}{{ item.since|ago }}{% endif %}</small>{% endif %}</div>
       <div><p>{{ item.text }}</p><p class="queue-meta">{{ item.meta }}</p></div>
-      <div><a class="btn{% if item.tone == 'quiet' %} light{% endif %}" href="{{ item.url }}">{{ item.action }}</a></div>
+      <div>{% if item.url %}<a class="btn{% if item.tone == 'quiet' %} light{% endif %}" href="{{ item.url }}">{{ item.action }}</a>{% endif %}</div>
     </li>
   {% empty %}
     <li class="empty">Nothing is waiting on you. New approvals and questions appear here after the next sync.</li>
@@ -34,7 +34,7 @@
 <div class="status-line card" role="status">
   <span>Daemon {% if ov.daemon.last_tick %}last ran {{ ov.daemon.last_tick|ago }}{% else %}has not run yet{% endif %}
     {% if ov.daemon.stale %}{{ "not running"|badge:"red" }}{% endif %}</span>
-  <span>Writes to ARTEX {% if ov.daemon.gate_ok %}{{ "allowed"|badge:"green" }}{% else %}{{ "paused by the version gate"|badge:"red" }}{% endif %}</span>
+  <span>Writes to ARTEX {% if ov.daemon.gate_ok %}{{ "allowed"|badge:"green" }}{% else %}{{ "paused"|badge:"red" }}{% endif %}</span>
   <span>Sync errors since the daemon started: <span class="num">{{ ov.daemon.sync_errors }}</span></span>
   {% if ov.refused %}<span><a href="{% url 'runs:list' %}?state=submit_failed">{{ ov.refused }} run{{ ov.refused|pluralize }} refused by ARTEX</a></span>{% endif %}
 </div>

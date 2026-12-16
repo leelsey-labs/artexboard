@@ -52,12 +52,24 @@ def message(items):
     return subject, '\n'.join(lines)
 
 
+def daemon_stopped():
+    """Tell ARTEXBOARD_NOTIFY_EMAILS that the daemon is down for good; its service runs this when it stops
+    restarting it, as the daemon cannot send this itself."""
+    home = _link('/')
+    body = ('The daemon failed again and again, and its service stopped restarting it. Until it runs, runs are not '
+            'synced, time limits are not kept, schedules do not start and nobody is emailed about waiting work.\n\n'
+            'Its log says why, for example: journalctl -u artexboard-daemon\n')
+    if home:
+        body += f'\nThe board: {home}\n'
+    send_mail('artexboard: the daemon has stopped', body, None, settings.NOTIFY_EMAILS)
+
+
 def notify(now=None):
     """Send what is new since the last send; returns how many items went out. Raises if sending fails, and then
     sends the same items on the next call."""
     if not settings.NOTIFY_EMAILS:
         return 0
-    items = waiting(now)
+    items = [i for i in waiting(now) if i.get('email', True)]
     seen = _load()
     fresh = [i for i in items if i.get('level', 1) > seen.get(i['key'], 0)]
     if fresh:

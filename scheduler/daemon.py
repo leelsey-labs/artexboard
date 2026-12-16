@@ -8,6 +8,7 @@ import datetime as dt
 import smtplib
 import time
 
+from django.db import connections
 from django.utils import timezone
 
 from artex.client import ArtexError
@@ -15,6 +16,7 @@ from artex.connection import current
 from audit.log import AuditError
 from runs.models import Run
 from runs.services import ServiceError, guard_text, needs_submit, start_run, submit, sync, writer
+from runs.services.ingest import count_pending
 from runs.services.limit import describe, enforce, limit_seconds, overdue
 from runs.services.session import connect
 
@@ -33,13 +35,17 @@ class Daemon:
         self.actor, self.out, self.now = actor, out, now
         self.tick, self.sync_every, self.grace = tick, dt.timedelta(seconds=sync_every), dt.timedelta(seconds=grace)
         self._fixed, self._client, self._conf = client, None, None
-        self._gate_was_ok = None
+        self._gate_was_ok, self._gate_error = None, None
         self._limit_warned = set()
         self._notify_error = ''
 
     def run(self, stop=lambda: False):
         while not stop():
-            self.once()
+            try:
+                self.once()
+            except Exception as exc:  # a database error must not end the loop: log it and try again next tick
+                self._log(f'loop failed, retrying next tick: {type(exc).__name__}: {exc}')
+                connections.close_all()
             time.sleep(self.tick)
 
     def once(self):
@@ -48,7 +54,8 @@ class Daemon:
             self.client = self._connect()
         except _FAILURES as exc:
             self._gate_changed(False, exc)
-            metrics.record_tick(False, now)
+            metrics.record_tick(False, now, exc)
+            self._notify(now)
             return
         w = self._gate()
         if w is not None:
@@ -56,8 +63,8 @@ class Daemon:
             self._resume_scheduled(w, now)
         self._sync_runs(now)
         self._enforce_limits(w, now)
+        metrics.record_tick(w is not None, now, self._gate_error)
         self._notify(now)
-        metrics.record_tick(w is not None, now)
 
     def _connect(self):
         """The client for the connection in use, kept while it stays the same: it can change in the admin."""
@@ -74,6 +81,7 @@ class Daemon:
         except _FAILURES as exc:
             w, err = None, exc
         self._gate_changed(w is not None, err)
+        self._gate_error = err
         return w
 
     def _gate_changed(self, ok, err):
@@ -91,11 +99,11 @@ class Daemon:
             if slot is None or (s.last_slot and slot <= s.last_slot):
                 continue
             key, stamp = run_key(s.slug, slot), slot.isoformat()
-            skip = ''
+            skip = code = ''
             if not fire:
-                skip = 'slot is older than the grace period'
+                skip, code = 'slot is older than the grace period', 'late'
             elif Run.objects.filter(schedule=s).exclude(key=key).exclude(state__in=_TERMINAL).exists():
-                skip = 'the previous run of this schedule has not ended'
+                skip, code = 'the previous run of this schedule has not ended', 'overlap'
             if skip:
                 self._log(f'schedule {s.slug} slot {stamp} skipped: {skip}')
             else:
@@ -105,12 +113,12 @@ class Daemon:
                     self._log(f'schedule {s.slug} slot {stamp}: run {key} submitted')
                 except _FAILURES as exc:
                     self._log(f'schedule {s.slug} slot {stamp}: run {key}: {exc}')
-            s.last_slot = slot
+            s.last_slot, s.last_skip = slot, code
             if skip:
                 s.skipped += 1
             else:
                 s.last_run = key
-            s.save(update_fields=['last_slot', 'last_run', 'skipped'])
+            s.save(update_fields=['last_slot', 'last_run', 'skipped', 'last_skip'])
 
     def _resume_scheduled(self, w, now):
         for r in Run.objects.exclude(schedule=None).filter(state__in=(Run.State.SUBMITTING, Run.State.ACTIVE)):
@@ -122,15 +130,15 @@ class Daemon:
                 self._log(f'run {r.key}: resume: {exc}')
 
     def _sync_runs(self, now):
-        runs = Run.objects.exclude(task_id='').filter(state__in=(Run.State.ACTIVE, Run.State.FINISHED))
-        for r in runs.order_by('created_at'):
-            synced = r.live.get('synced_at')
-            if synced:
-                try:
-                    if now - dt.datetime.fromisoformat(synced) < self.sync_every:
-                        continue
-                except (TypeError, ValueError):
-                    pass
+        """Sync each run once its interval has passed, and at once when the tool calls ARTEX holds for it changed,
+        so a held call reaches the overview and the email within a tick."""
+        runs = list(Run.objects.exclude(task_id='').filter(state__in=(Run.State.ACTIVE, Run.State.FINISHED))
+                    .order_by('created_at'))
+        held = self._held() if runs else None
+        for r in runs:
+            changed = held is not None and count_pending(held, r.task_id) != r.live.get('pending_approvals', 0)
+            if not changed and not self._sync_due(r, now):
+                continue
             try:
                 res = sync(r.key, client=self.client)
             except _FAILURES as exc:
@@ -139,6 +147,21 @@ class Daemon:
                 continue
             r.refresh_from_db()
             self._report(r, res)
+
+    def _held(self):
+        try:
+            return self.client.list_pending()
+        except _FAILURES:
+            return None  # each run's own sync reports the failure
+
+    def _sync_due(self, r, now):
+        synced = r.live.get('synced_at')
+        if not synced:
+            return True
+        try:
+            return now - dt.datetime.fromisoformat(synced) >= self.sync_every
+        except (TypeError, ValueError):
+            return True
 
     def _enforce_limits(self, w, now):
         for r in Run.objects.filter(state=Run.State.ACTIVE, limit_paused_at=None, paused_since=None).exclude(

@@ -1,12 +1,15 @@
 # SPDX-FileCopyrightText: 2026 Leelsey
 # SPDX-License-Identifier: MIT
 
+from unittest import mock
+
 from django.contrib.auth.models import Permission, User
 from django.urls import reverse
 
 from artex.fake import activity_dict, pending_dict
 from runs.models import Finding, Question, Run
 from runs.services import sync, tool_input_sha256
+from scheduler import metrics
 
 from .base import ACTOR, FakeArtexTestCase
 
@@ -115,7 +118,12 @@ class OverviewTests(FakeArtexTestCase):
         self.assertIn('not running', page)
 
     def test_index_says_when_nothing_waits(self):
-        self.assertContains(self.client.get(reverse('home')), 'Nothing is waiting on you.')
+        with mock.patch.dict(metrics._state):
+            metrics.record_tick(True)
+            self.assertContains(self.client.get(reverse('home')), 'Nothing is waiting on you.')
+
+    def test_index_says_when_the_daemon_is_not_running(self):
+        self.assertContains(self.client.get(reverse('home')), 'Daemon not running')
 
     def test_index_hides_overview_without_view_permission(self):
         u = User.objects.create_user('nobody', password='x' * 16, is_staff=True)

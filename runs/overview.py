@@ -5,8 +5,9 @@
 Read from the database only, so the page stays fast when ARTEX is slow or down."""
 
 import datetime as dt
+import zoneinfo
 
-from django.db.models import Count, Q
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
 
@@ -20,6 +21,7 @@ from .services.limit import describe, limit_seconds, overdue
 
 ACTIVE = (Run.State.SUBMITTING, Run.State.ACTIVE, Run.State.FINISHED)
 STALE_TICK = dt.timedelta(minutes=5)
+GATE_GRACE = dt.timedelta(minutes=5)  # an ARTEX restart is not worth an email
 MAX_RUNS = 50
 AUDIT_ROWS = 12
 
@@ -39,10 +41,80 @@ def _int(v):
     return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
 
 
-def queue(runs, questions, now=None):
-    """Things a person must act on, most urgent first: broken guardrails and time limits, unresolved submissions,
-    held tool calls, questions, then runs ready to report. Each item has a key that stays the same while it waits,
-    and a level that rises when more of it waits (held tool calls), so notifications can tell what is new."""
+def _ts(v):
+    return dt.datetime.fromtimestamp(v, dt.UTC) if v else None
+
+
+def daemon_status(now):
+    from scheduler.metrics import daemon_state
+
+    st = daemon_state()
+    tick = _ts(st['last_tick'])
+    return {**st, 'last_tick': tick, 'gate_since': _ts(st['gate_since']),
+            'stale': tick is None or now - tick > STALE_TICK}
+
+
+def _system(d, now):
+    """The daemon and its writes to ARTEX: while either is down, nothing else on the list moves by itself. A stopped
+    daemon is not emailed, as the daemon sends the emails; its service does that (deploy/systemd)."""
+    if d['stale']:
+        return [{'key': 'daemon', 'email': False, 'kind': 'Daemon not running', 'tone': 'red', 'since': d['last_tick'],
+                 'text': ('Until it runs, runs are not synced, time limits are not kept, schedules do not start and '
+                          'nobody is emailed. Start it with manage.py daemon, or check its service.'),
+                 'meta': 'Its log says why it stopped.'}]
+    if not d['gate_ok'] and d['gate_since'] and now - d['gate_since'] >= GATE_GRACE:
+        return [{'key': f'gate:{int(d["gate_since"].timestamp())}', 'kind': 'Writes to ARTEX paused', 'tone': 'red',
+                 'url': reverse('artex:connection'), 'action': 'Open ARTEX', 'since': d['gate_since'],
+                 'text': (f'The daemon cannot write to ARTEX: {d["gate_error"]}. Until it can, schedules do not '
+                          'start, submissions are not finished and time limits are not kept.'),
+                 'meta': 'Check the ARTEX connection page and the daemon log.'}]
+    return []
+
+
+def _local(t, tz):
+    try:
+        t = t.astimezone(zoneinfo.ZoneInfo(tz))
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+        pass
+    return f'{t:%Y-%m-%d %H:%M %Z}'
+
+
+def _schedules():
+    """Enabled schedules whose newest run ARTEX refused, or whose last slot made no run. Each clears itself when the
+    next slot starts a run. A refused run started by hand is not listed: its starter saw the refusal."""
+    from scheduler.models import Schedule
+
+    newest = Run.objects.filter(schedule=OuterRef('pk')).order_by('-created_at').values('pk')[:1]
+    schedules = list(Schedule.objects.filter(enabled=True).annotate(newest=Subquery(newest)))
+    refused = {r.pk: r for r in Run.objects.filter(pk__in=[s.newest for s in schedules if s.newest],
+                                                   state=Run.State.SUBMIT_FAILED)}
+    red, amber = [], []
+    for s in schedules:
+        where = f'Schedule {s.slug} for {s.engagement}'
+        if r := refused.get(s.newest):
+            red.append({'key': f'refused:{r.pk}', 'kind': 'Run refused', 'tone': 'red', 'url': _run_url(r),
+                        'action': 'Open run', 'since': r.created_at, 'meta': f'{where}, run {r.key}',
+                        'text': (f'ARTEX refused the run this schedule started: {line(r.last_error, 240)}. Fix the '
+                                 'profile or the schedule before the next slot.')})
+        if s.last_skip and s.last_slot:
+            slot, late = _local(s.last_slot, s.timezone), s.last_skip == 'late'
+            (red if late else amber).append({
+                'key': f'skip:{s.pk}:{int(s.last_slot.timestamp())}', 'kind': 'Slot skipped',
+                'tone': 'red' if late else '', 'url': reverse('scheduler:list'), 'action': 'Open schedules',
+                'since': s.last_slot, 'meta': where,
+                'text': (f'The slot at {slot} came too late, past the grace period, so no run was made: the daemon '
+                         'was stopped or could not write to ARTEX. Start a run by hand if this one is needed.'
+                         if late else
+                         f'The slot at {slot} made no run, because the previous run of this schedule had not ended. '
+                         'Stop that run if it is stuck, or space the schedule out.')})
+    return red, amber
+
+
+def queue(runs, questions, now=None, daemon=None):
+    """Things a person must act on, most urgent first: a stopped daemon or paused writes, broken guardrails and time
+    limits, unresolved submissions, refused scheduled runs, held tool calls, questions, skipped slots, then runs
+    ready to report. Each item has a key that stays the same while it waits, and a level that rises when more of it
+    waits (held tool calls), so notifications can tell what is new."""
     now = now or timezone.now()
     red, amber, quiet = [], [], []
     for r in runs:
@@ -93,7 +165,8 @@ def queue(runs, questions, now=None):
                       'action': 'Open run',
                       'text': f'Collection finished with {r.n} finding{"s" if r.n != 1 else ""} to triage and '
                               'publish.', 'meta': f'Run {r.key} for {r.engagement}', 'since': r.ingested_at})
-    return red + amber + quiet
+    s_red, s_amber = _schedules()
+    return (_system(daemon, now) if daemon else []) + red + s_red + amber + s_amber + quiet
 
 
 def _audit():
@@ -128,25 +201,22 @@ def _active():
 
 def waiting(now=None):
     """The queue alone, for notifications."""
-    return queue(*_active(), now or timezone.now())
+    now = now or timezone.now()
+    return queue(*_active(), now, daemon_status(now))
 
 
 def overview(now=None):
-    from scheduler.metrics import daemon_state
-
     now = now or timezone.now()
     runs, questions = _active()
-    gate_ok, last_tick, sync_errors = daemon_state()
-    tick = dt.datetime.fromtimestamp(last_tick, dt.UTC) if last_tick else None
+    daemon = daemon_status(now)
     audit, audit_error = _audit()
     return {
-        'queue': queue(runs, questions, now),
+        'queue': queue(runs, questions, now, daemon),
         'runs': [{'run': r, 'live': r.live or {}, 'host': (r.hosts or [''])[0],
                   'approvals': _int((r.live or {}).get('pending_approvals')),
                   'questions': _int((r.live or {}).get('open_questions'))} for r in runs],
         'refused': Run.objects.filter(state=Run.State.SUBMIT_FAILED).count(),
-        'daemon': {'gate_ok': gate_ok, 'last_tick': tick, 'stale': tick is None or now - tick > STALE_TICK,
-                   'sync_errors': sync_errors},
+        'daemon': daemon,
         'audit': audit,
         'audit_error': audit_error,
     }

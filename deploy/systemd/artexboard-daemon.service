@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Leelsey
+# SPDX-License-Identifier: MIT
+#
+# The board's daemon: schedules, syncs, time limits and notifications. systemd restarts it when it exits; after
+# five exits in ten minutes it gives up and artexboard-daemon-failed.service emails ARTEXBOARD_NOTIFY_EMAILS.
+# Change /opt/artexboard and the artexboard user to match the install.
+
+[Unit]
+Description=artexboard daemon
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=artexboard-daemon-failed.service
+
+[Service]
+Type=simple
+User=artexboard
+Group=artexboard
+WorkingDirectory=/opt/artexboard
+ExecStart=/opt/artexboard/venv/bin/python manage.py daemon
+Restart=always
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/artexboard/data
+
+[Install]
+WantedBy=multi-user.target

@@ -25,6 +25,10 @@ class Schedule(models.Model):
     last_slot = models.DateTimeField(null=True, blank=True)
     last_run = models.CharField(max_length=64, blank=True)
     skipped = models.PositiveIntegerField(default=0, help_text='Slots not fired: too late or overlapping a run.')
+    last_skip = models.CharField(max_length=16, blank=True, editable=False,
+                                 choices=[('late', 'later than the grace period'),
+                                          ('overlap', 'previous run not ended')],
+                                 help_text='Why the last slot did not start; empty when it started.')
 
     class Meta:
         ordering = ['slug']

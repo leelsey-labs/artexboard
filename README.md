@@ -69,13 +69,13 @@ Optional sign-in settings in `.env`:
 - **Password reset by email**: `ARTEXBOARD_EMAIL_HOST` (or `console` to print messages during development), `ARTEXBOARD_EMAIL_PORT`, `ARTEXBOARD_EMAIL_USER`, `ARTEXBOARD_EMAIL_PASSWORD`, `ARTEXBOARD_EMAIL_SECURITY` (`starttls`, `tls` or `none`) and `ARTEXBOARD_EMAIL_FROM`. A reset sets only the password; the authenticator is still needed.
 - **Notifications by email**: `ARTEXBOARD_NOTIFY_EMAILS` (comma-separated, needs the email settings above) and `ARTEXBOARD_SITE_URL` (the address the board is served at, for links). The daemon emails these addresses when something new joins *Waiting on you*, or more tool calls are held for a run, once per item. Only the kind of item, the run, the engagement and a link go out: questions and tool inputs were written from target output and stay on the board.
 
-In production, run `venv/bin/python manage.py collectstatic`, then `venv/bin/gunicorn config.wsgi` behind a TLS proxy with `ARTEXBOARD_DEBUG=false`, `ARTEXBOARD_ALLOWED_HOSTS`, `ARTEXBOARD_HTTPS=true` and, if the proxy sets `X-Forwarded-Proto` and appends the client address to `X-Forwarded-For`, `ARTEXBOARD_BEHIND_PROXY=true`. Run `manage.py daemon` as a separate service.
+In production, run `venv/bin/python manage.py collectstatic`, then `venv/bin/gunicorn config.wsgi` behind a TLS proxy with `ARTEXBOARD_DEBUG=false`, `ARTEXBOARD_ALLOWED_HOSTS`, `ARTEXBOARD_HTTPS=true` and, if the proxy sets `X-Forwarded-Proto` and appends the client address to `X-Forwarded-For`, `ARTEXBOARD_BEHIND_PROXY=true`. Run `manage.py daemon` as a separate service: [deploy/systemd](deploy/systemd) has units that restart it, and email `ARTEXBOARD_NOTIFY_EMAILS` once systemd stops restarting it (copy both to `/etc/systemd/system`, change the paths and user, then `systemctl enable --now artexboard-daemon`). A daemon that hangs instead of exiting shows on the overview after five minutes; to be told, alert on `time() - artex_board_last_tick_timestamp_seconds > 300` from `/metrics`.
 
 ## Usage
 
 Sign in at `/login/`. Every page needs an active staff account; the menu shows the sections the account's permissions allow, and the theme switch (light, dark or the system's) is kept per browser.
 
-- **Overview** (`/`, keeps itself up to date every 30 seconds): *Waiting on you* lists what needs a person, most urgent first (broken guardrails, passed time limits, unresolved submissions, held tool calls, questions, runs ready to report), each with its action. Below it: runs in progress, daemon and version-gate health, and recent audited activity. It reads the database only, so it stays fast when ARTEX is slow.
+- **Overview** (`/`, keeps itself up to date every 30 seconds): *Waiting on you* lists what needs a person, most urgent first (a stopped daemon, writes to ARTEX paused for five minutes, broken guardrails, passed time limits, unresolved submissions, scheduled runs ARTEX refused, held tool calls, questions, skipped schedule slots, runs ready to report), each with its action. Items about a schedule clear when its next slot starts a run. Below it: runs in progress, daemon and version-gate health, and recent audited activity. It reads the database only, so it stays fast when ARTEX is slow.
 - **Runs** (`/runs/`): *Start a run*, *Approvals*, filters, bulk actions (sync, finish submission, pause, resume). Each run's page has its actions (sync, finish submission, pause or resume, extend, stop, publish), the tool calls held for its task with *Allow* and *Deny*, findings by severity, questions, goals, reports and scope; pausing or resuming syncs the run so the page shows its new state. The run and approvals pages check themselves every 30 seconds and offer a reload when what they show has changed, rather than moving their buttons.
 - **Questions** (`/questions/`): answer an open `ask_operator` question. Only a hash and the length of the answer are kept.
 - **Findings** (`/findings/`): revisions, evidence packages with verification status, and *Triage* (CVSS v3.1 vector, CWE, OWASP, exclusion, note).
@@ -93,7 +93,8 @@ Management commands:
 venv/bin/python manage.py run web-api-baseline --url https://app.example.test --root-domain example.test --engagement acme-2026
 venv/bin/python manage.py submit <run-key>       # finish an interrupted submission
 venv/bin/python manage.py sync [<run-key> ...]   # read-only
-venv/bin/python manage.py daemon                 # schedules, resumed submissions, syncs; --once for one loop
+venv/bin/python manage.py daemon                 # schedules, resumed submissions, syncs, emails; --once for one loop
+venv/bin/python manage.py notify_stopped         # email that the daemon has stopped (run by its service)
 venv/bin/python manage.py contract [--task 42]   # compare live responses with the spec
 venv/bin/python manage.py verify_audit_log
 venv/bin/python manage.py doctor
@@ -145,7 +146,8 @@ artex/       ARTEX client, contract check and spec (contract.json), fake server 
 runs/        profiles, runs, findings, questions; services (submit, sync, control); their pages
 reports/     CVSS, classification, snapshot, quality gate, rendering, publishing, downloads
 search/      BM25 search and the search page
-scheduler/   cron, schedules, daemon, metrics
+scheduler/   cron, schedules, daemon, metrics, notifications
+deploy/      systemd units for the daemon
 llm/         ARTEX LLM profiles and failover (no tables of its own)
 ```
 
