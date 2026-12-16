@@ -22,6 +22,7 @@ from .services.limit import describe, limit_seconds, overdue
 ACTIVE = (Run.State.SUBMITTING, Run.State.ACTIVE, Run.State.FINISHED)
 STALE_TICK = dt.timedelta(minutes=5)
 GATE_GRACE = dt.timedelta(minutes=5)  # an ARTEX restart is not worth an email
+INGEST_GRACE = dt.timedelta(minutes=30)
 MAX_RUNS = 50
 AUDIT_ROWS = 12
 
@@ -117,9 +118,9 @@ def _schedules():
 
 def queue(runs, questions, now=None, daemon=None):
     """Things a person must act on, most urgent first: a stopped daemon or paused writes, broken guardrails and time
-    limits, unresolved submissions, refused scheduled runs, held tool calls, questions, skipped slots, then runs
-    ready to report. Each item has a key that stays the same while it waits, and a level that rises when more of it
-    waits (held tool calls), so notifications can tell what is new."""
+    limits, unresolved submissions, refused scheduled runs, uncollected results, held tool calls, questions, skipped
+    slots, then runs ready to report. Each item has a key that stays the same while it waits, and a level that rises
+    when more of it waits (held tool calls), so notifications can tell what is new."""
     now = now or timezone.now()
     red, amber, quiet = [], [], []
     for r in runs:
@@ -151,6 +152,12 @@ def queue(runs, questions, now=None, daemon=None):
             red.append({'key': f'submit:{r.pk}', 'kind': 'Submission unresolved', 'tone': 'red', 'url': _run_url(r),
                         'action': 'Open run',
                         'text': line(r.last_error, 240), 'meta': where})
+        if (r.state == Run.State.FINISHED and r.last_error and r.finished_at
+                and now - r.finished_at >= INGEST_GRACE):
+            amber.append({'key': f'ingest:{r.pk}', 'kind': 'Collection unfinished', 'tone': '', 'url': _run_url(r),
+                          'action': 'Open run', 'since': r.finished_at, 'meta': f'{where}, task {r.task_id}',
+                          'text': ('The task ended, but the board could not collect all of its results: '
+                                   f'{line(r.last_error, 240)}. Sync it again once the cause is fixed.')})
         held = _int(live.get('pending_approvals'))
         if held:
             amber.append({'key': f'approval:{r.pk}', 'level': held, 'kind': 'Approval',

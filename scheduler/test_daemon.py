@@ -84,6 +84,18 @@ class WaitingTests(DaemonTestCase):
         item = next(i for i in waiting(NOW) if i['kind'] == 'Slot skipped')
         self.assertEqual(item['tone'], '')
 
+    def test_a_finished_run_left_uncollected_does_not_block_the_next_slot(self):
+        s = self.schedule(last_slot=NOW - dt.timedelta(minutes=40))
+        Run.objects.create(key='0' * 16, profile=self.profile, base_url='https://app.example.test',
+                           engagement='acme-2026', request={}, started_by=ACTOR, state=Run.State.FINISHED,
+                           task_id='77', schedule=s, finished_at=NOW - dt.timedelta(hours=1),
+                           last_error='finding 3: HTTP 500')
+        self.daemon(NOW - dt.timedelta(minutes=25)).once()
+        s.refresh_from_db()
+        self.assertEqual(s.last_skip, '')
+        item = next(i for i in waiting(NOW) if i['kind'] == 'Collection unfinished')
+        self.assertIn('finding 3: HTTP 500', item['text'])
+
     def test_a_refused_scheduled_run_is_listed_while_it_is_the_newest(self):
         s = self.schedule()
         common = dict(profile=self.profile, base_url='https://app.example.test', engagement='acme-2026', request={},

@@ -25,6 +25,7 @@ from .models import Schedule
 from .schedule import due, run_key
 
 _TERMINAL = (Run.State.SUBMIT_FAILED, Run.State.INGESTED, Run.State.REPORTED)
+_ENDED = (*_TERMINAL, Run.State.FINISHED)  # its ARTEX task has ended, even if its ingest has not
 _FAILURES = (ArtexError, AuditError, ServiceError, OSError, ValueError)
 
 
@@ -102,7 +103,7 @@ class Daemon:
             skip = code = ''
             if not fire:
                 skip, code = 'slot is older than the grace period', 'late'
-            elif Run.objects.filter(schedule=s).exclude(key=key).exclude(state__in=_TERMINAL).exists():
+            elif Run.objects.filter(schedule=s).exclude(key=key).exclude(state__in=_ENDED).exists():
                 skip, code = 'the previous run of this schedule has not ended', 'overlap'
             if skip:
                 self._log(f'schedule {s.slug} slot {stamp} skipped: {skip}')
