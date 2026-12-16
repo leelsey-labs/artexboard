@@ -2,12 +2,10 @@
 # SPDX-License-Identifier: MIT
 
 from django import forms
-from django.contrib import admin
-from django.contrib.admin.views.decorators import staff_member_required
-from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
+from core.access import member, need
 from runs.models import Run
 
 from .rag import envelope, search
@@ -29,11 +27,10 @@ class SearchForm(forms.Form):
 
 
 @require_GET
-@staff_member_required
+@member
 def search_view(request):
     """Search past findings of one engagement."""
-    if not request.user.has_perm('runs.view_run'):
-        raise PermissionDenied
+    need(request, 'runs.view_run')
     form = SearchForm(request.GET or None)
     hits, context = None, ''
     if form.is_valid():
@@ -41,6 +38,4 @@ def search_view(request):
         if form.cleaned_data['context']:
             context = envelope(hits)
     return render(request, 'search/search.html', {
-        **admin.site.each_context(request), 'title': 'Search findings', 'form': form, 'hits': hits,
-        'envelope': context,
-    })
+        'title': 'Search findings', 'form': form, 'hits': hits, 'envelope': context})

@@ -1,0 +1,57 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>ARTEX connection</h1>
+    <p class="subtitle">{% if board %}The board uses the address, password and allowed versions saved here.{% else %}The board uses ARTEXBOARD_ARTEX_URL, _PASSWORD and _ALLOWED_VERSIONS from its environment until an address is saved here.{% endif %} Starting ARTEX and reading its setup token from its log stay on the host.</p>
+  </div>
+  {% if can_manage %}
+  <div class="actions">
+    {% if board and st.initialised is False %}<a class="btn" href="{% url 'artex:init' %}">Set up ARTEX</a>{% endif %}
+    {% if board and st.initialised is not False %}<a class="btn light" href="{% url 'artex:password' %}">Save password</a>{% endif %}
+    <a class="btn{% if board %} light{% endif %}" href="{% url 'artex:address' %}">{% if board %}Change address{% else %}Save an address here{% endif %}</a>
+  </div>
+  {% endif %}
+</div>
+
+<div class="grid grid-2 align-start">
+<section class="card" aria-labelledby="conn-title">
+  <h2 id="conn-title">Connection</h2>
+  <table class="kv">
+    <tr><th scope="row">Address</th><td>{% if st.url %}<span class="id">{{ st.url }}</span>{% else %}<span class="muted">not set</span>{% endif %} <span class="muted">from the {{ st.source }}</span></td></tr>
+    <tr><th scope="row">ARTEX</th><td>{% if not st.url %}<span class="muted">–</span>{% elif st.initialised %}{{ "has a password"|badge:"green" }}{% elif st.initialised is False %}{{ "needs setting up"|badge:"amber" }}{% elif st.checked and not st.reachable %}{{ "not reached"|badge:"red" }}{% else %}<span class="muted">not checked</span>{% endif %}</td></tr>
+    <tr><th scope="row">Password</th><td>{% if st.signed_in is False %}{{ "refused by ARTEX"|badge:"red" }}{% elif st.password %}{{ "saved"|badge:"green" }}{% else %}{{ "none saved"|badge:"amber" }}{% if st.saved_for %} <span class="muted">one is saved for {{ st.saved_for }}</span>{% endif %}{% endif %}</td></tr>
+    {% if st.error %}<tr><th scope="row">Problem</th><td class="danger-text">{{ st.error }}</td></tr>{% endif %}
+    <tr><th scope="row">Version</th><td>{% if st.version %}<span class="id">{{ st.version }}</span> {% if version_allowed %}{{ "writes allowed"|badge:"green" }}{% else %}{{ "writes not allowed"|badge:"amber" }}{% endif %}{% else %}<span class="muted">shown once the board can sign in</span>{% endif %}</td></tr>
+    {% if row %}<tr><th scope="row">Changed</th><td>{{ row.updated_at|ago }}{% if row.updated_by %} by {{ row.updated_by }}{% endif %}</td></tr>{% endif %}
+  </table>
+</section>
+
+<section class="card" aria-labelledby="ver-title">
+  <div class="card-header">
+    <h2 id="ver-title">Allowed versions</h2>
+    {% if can_manage and board and st.version and not version_allowed %}
+    <form method="post" action="{% url 'artex:versions' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="allow">
+      <button class="btn small" title="Checks ARTEX's responses against the board's spec first">Allow {{ st.version }}</button></form>
+    {% endif %}
+  </div>
+  <p class="form-note muted small">The board writes to ARTEX only while it reports one of these versions. Allow a version once its responses match the board's spec.</p>
+  <div class="table-wrap">
+  <table>
+    <tbody>
+    {% for v in st.allowed %}
+    <tr><td><span class="id">{{ v }}</span>{% if v == st.version %} {{ "running"|badge:"green" }}{% endif %}</td>
+      {% if can_manage and board %}<td><form method="post" action="{% url 'artex:versions' %}" class="inline-form" data-confirm="Stop allowing writes against ARTEX {{ v }}?">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="version" value="{{ v }}"><button class="btn danger small">Remove</button></form></td>{% endif %}</tr>
+    {% empty %}
+    <tr><td class="empty">None yet, so the board only reads from ARTEX.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ title }}</h1>
+    {% if back %}<p class="subtitle"><a href="{{ back }}">{{ subject }}</a></p>{% elif subject %}<p class="subtitle">{{ subject }}</p>{% endif %}
+  </div>
+</div>
+<div class="form-page">
+{% if facts %}
+<section class="card">
+  <table class="kv">{% for k, v in facts %}<tr><th scope="row">{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}</table>
+</section>
+{% endif %}
+<section class="card">
+  <form method="post" class="stack" novalidate>{% csrf_token %}
+    {% if intro %}<p class="form-note muted">{{ intro }}</p>{% endif %}
+    {% if quote %}<div>{% if quote_label %}<p class="form-note small muted">{{ quote_label }}</p>{% endif %}<blockquote class="quote">{{ quote }}</blockquote></div>{% endif %}
+    {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+    {% if form.visible_fields %}<div class="form-grid">{% for field in form.visible_fields %}{% include "partials/field.html" %}{% endfor %}</div>{% endif %}
+    <div class="actions">
+      <button type="submit" class="btn{% if danger %} danger{% endif %}">{{ submit }}</button>
+      {% if back %}<a class="btn light" href="{{ back }}">Cancel</a>{% endif %}
+    </div>
+  </form>
+</section>
+</div>
+{% endblock %}

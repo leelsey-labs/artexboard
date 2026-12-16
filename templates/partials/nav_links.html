@@ -1,0 +1,12 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+<a href="{% url 'home' %}"{% if nav.section == 'home' %} aria-current="page"{% endif %}>Overview</a>
+{% if nav.runs %}<a href="{% url 'runs:list' %}"{% if nav.section == 'runs' %} aria-current="page"{% endif %}>Runs</a>
+<a href="{% url 'runs:approvals' %}"{% if nav.section == 'approvals' %} aria-current="page"{% endif %}>Approvals</a>{% endif %}
+{% if nav.questions %}<a href="{% url 'runs:questions' %}"{% if nav.section == 'questions' %} aria-current="page"{% endif %}>Questions</a>{% endif %}
+{% if nav.findings %}<a href="{% url 'runs:findings' %}"{% if nav.section == 'findings' %} aria-current="page"{% endif %}>Findings</a>{% endif %}
+{% if nav.reports %}<a href="{% url 'reports:list' %}"{% if nav.section == 'reports' %} aria-current="page"{% endif %}>Reports</a>{% endif %}
+{% if nav.schedules %}<a href="{% url 'scheduler:list' %}"{% if nav.section == 'schedules' %} aria-current="page"{% endif %}>Schedules</a>{% endif %}
+{% if nav.profiles %}<a href="{% url 'runs:profiles' %}"{% if nav.section == 'profiles' %} aria-current="page"{% endif %}>Check profiles</a>{% endif %}
+{% if nav.llm %}<a href="{% url 'llm:list' %}"{% if nav.section == 'llm' %} aria-current="page"{% endif %}>LLM</a>{% endif %}
+{% if nav.artex %}<a href="{% url 'artex:connection' %}"{% if nav.section == 'artex' %} aria-current="page"{% endif %}>ARTEX</a>{% endif %}

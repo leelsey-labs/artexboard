@@ -1,0 +1,34 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Check profiles</h1><p class="subtitle">Versioned templates for one kind of check, rendered for each target.</p></div>
+  {% if can_add %}<div class="actions"><a class="btn" href="{% url 'runs:profile_add' %}">Add a check profile</a></div>{% endif %}
+</div>
+{% include "partials/filters.html" %}
+<section class="card">
+  <div class="table-wrap">
+  <table class="stack-sm">
+    <thead><tr><th scope="col">Profile</th><th scope="col">Task mode</th><th scope="col">Coverage</th><th scope="col">Time limit</th><th scope="col">Runs</th><th scope="col">Created</th></tr></thead>
+    <tbody>
+    {% for x in rows %}
+    <tr data-href="{% url 'runs:profile' x.p.pk %}">
+      <td data-label="Profile"><a href="{% url 'runs:profile' x.p.pk %}">{{ x.p.slug }}</a> <span class="muted">v{{ x.p.version }}</span></td>
+      <td data-label="Task mode">{{ x.p.task_mode|default:"–" }}</td>
+      <td data-label="Coverage">{{ x.p.coverage_profile|default:"–" }}</td>
+      <td data-label="Time limit">{{ x.limit }}</td>
+      <td data-label="Runs" class="num">{{ x.p.n_runs }}</td>
+      <td data-label="Created">{{ x.p.created_at|ago }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="6" class="empty">{% if filters.narrowed %}No profiles match these filters.{% else %}No check profiles yet.{% if can_add %} <a href="{% url 'runs:profile_add' %}">Add one</a>.{% endif %}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% include "partials/pagination.html" %}
+</section>
+{% endblock %}

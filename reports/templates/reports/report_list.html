@@ -1,0 +1,30 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Reports</h1><p class="subtitle">Published from a run's page once its findings are triaged.</p></div></div>
+{% include "partials/filters.html" %}
+<section class="card">
+  <div class="table-wrap">
+  <table class="stack-sm">
+    <thead><tr><th scope="col">Report</th><th scope="col">Kind</th><th scope="col">Run</th><th scope="col">Published</th><th scope="col">Download</th></tr></thead>
+    <tbody>
+    {% for x in rows %}
+    <tr data-href="{% url 'reports:detail' x.r.pk %}">
+      <td data-label="Report"><a class="id" href="{% url 'reports:detail' x.r.pk %}">{{ x.r.report_id }}</a></td>
+      <td data-label="Kind">{% if x.r.kind == 'final' %}{{ "final"|badge:"green" }}{% else %}{{ x.r.kind|badge:"quiet" }}{% endif %}</td>
+      <td data-label="Run"><a class="id" href="{% url 'runs:detail' x.r.run.pk %}">{{ x.r.run.key }}</a><div class="muted small">{{ x.r.run.engagement }}</div></td>
+      <td data-label="Published">{{ x.r.generated_at|ago }}<div class="muted small">{{ x.r.generated_by }}</div></td>
+      <td data-label="Download"><div class="list-inline">{% for n in x.files %}<a class="btn light small" href="{% url 'reports:download' x.r.pk n %}">{{ n }}</a>{% endfor %}</div></td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="empty">{% if filters.narrowed %}No reports match these filters.{% else %}No reports yet. Publish one from a run's page.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% include "partials/pagination.html" %}
+</section>
+{% endblock %}

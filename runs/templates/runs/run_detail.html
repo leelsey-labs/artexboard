@@ -1,0 +1,157 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Run <span class="id">{{ run.key }}</span> {{ run.state|run_state }} {{ live|task_status }}</h1>
+    <p class="subtitle">{{ run.engagement }}, {{ run.base_url }}, profile <a href="{% url 'runs:profile' run.profile.pk %}">{{ run.profile }}</a></p>
+  </div>
+  <div class="actions" role="group" aria-label="Run actions">
+    {% if can_sync %}<form method="post" action="{% url 'runs:action' run.pk 'sync' %}" class="inline-form">{% csrf_token %}<button class="btn light" type="submit">Sync now</button></form>{% endif %}
+    {% if can_submit %}<form method="post" action="{% url 'runs:action' run.pk 'submit' %}" class="inline-form">{% csrf_token %}<button class="btn" type="submit">Finish submission</button></form>{% endif %}
+    {% if can_control %}
+      {% if paused %}<form method="post" action="{% url 'runs:action' run.pk 'resume' %}" class="inline-form">{% csrf_token %}<button class="btn light" type="submit">Resume task</button></form>
+      {% else %}<form method="post" action="{% url 'runs:action' run.pk 'pause' %}" class="inline-form">{% csrf_token %}<button class="btn light" type="submit">Pause task</button></form>{% endif %}
+      <a class="btn light" href="{% url 'runs:extend' run.pk %}">Extend time limit</a>
+      <a class="btn danger" href="{% url 'runs:stop' run.pk %}">Stop task</a>
+    {% endif %}
+    {% if can_publish %}<a class="btn{% if run.state != 'ingested' %} light{% endif %}" href="{% url 'runs:publish' run.pk %}">Publish report</a>{% endif %}
+  </div>
+</div>
+
+{% if guard_broken or last_error or approvals %}
+<ul class="queue">
+  {% if guard_broken %}
+  <li class="queue-item red"><div class="queue-kind">Guardrail broken</div>
+    <div><p>ARTEX reports for task {{ run.task_id }}: {{ guard_text }}. Fix it in ARTEX, or stop the task.</p></div>
+    <div>{% if can_control %}<a class="btn danger" href="{% url 'runs:stop' run.pk %}">Stop task</a>{% endif %}</div></li>
+  {% endif %}
+  {% if last_error %}
+  <li class="queue-item red"><div class="queue-kind">Last error</div>
+    <div><p>{{ last_error }}</p>{% if can_submit %}<p class="queue-meta">Finishing submission is safe to repeat: the task is created at most once.</p>{% endif %}</div>
+    <div></div></li>
+  {% endif %}
+  {% if approvals %}
+  <li class="queue-item"><div class="queue-kind">Approval<small>{{ approvals }} tool call{{ approvals|pluralize }} held</small></div>
+    <div><p>ARTEX is holding {% if approvals == 1 %}a tool call{% else %}{{ approvals }} tool calls{% endif %} for this task until someone decides.</p></div>
+    <div><a class="btn" href="{% url 'runs:approvals' %}">Review</a></div></li>
+  {% endif %}
+</ul>
+{% endif %}
+
+<div class="grid grid-2 align-start">
+<div class="grid">
+  <section class="card">
+    <h2>Findings</h2>
+    {% if severity_counts %}<div class="sev-summary">{% for sev, n in severity_counts %}<span>{{ sev|severity }} <span class="num">{{ n }}</span></span>{% endfor %}</div>{% endif %}
+    <div class="table-wrap">
+    <table class="stack-sm">
+      <thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Verification</th><th scope="col">Evidence</th><th scope="col">CVSS</th></tr></thead>
+      <tbody>
+      {% for x in findings %}
+      <tr data-href="{% url 'runs:finding' x.obj.pk %}">
+        <td data-label="Severity">{{ x.sev|severity }}</td>
+        <td data-label="Finding"><a href="{% url 'runs:finding' x.obj.pk %}">{{ x.name|default:"(unnamed)" }}</a> <span class="muted">#{{ x.obj.finding_id }}</span>{% if x.obj.exclude %} {{ "excluded"|badge:"quiet" }}{% endif %}</td>
+        <td data-label="Verification">{{ x.verification|verification }}</td>
+        <td data-label="Evidence">{{ x.evidence|evidence }}</td>
+        <td data-label="CVSS" class="num">{{ x.obj.cvss_score|default_if_none:"–" }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="empty">No findings yet. They arrive with each sync while the task runs.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Questions from the agents</h2>
+    <ul class="items">
+    {% for q in questions %}
+      <li>{% if q.obj.open %}{{ "waiting"|badge:"amber" }}{% elif q.obj.answered %}{{ "answered"|badge:"green" }}{% else %}{{ "moved on"|badge:"quiet" }}{% endif %}
+        <div class="grow"><div class="prose">{{ q.text }}</div><div class="muted">Intent {{ q.obj.intent_id }}, {{ q.obj.ts|ago }}{% if q.obj.answered_by %}, answered by {{ q.obj.answered_by }}{% endif %}</div></div>
+        {% if q.obj.open and can_answer %}<a class="btn small" href="{% url 'runs:answer' q.obj.pk %}">Answer</a>{% endif %}</li>
+    {% empty %}
+      <li class="empty">No questions so far.</li>
+    {% endfor %}
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Goals{% if goals %} <span class="muted small">{{ goals_open }} of {{ goals|length }} open</span>{% endif %}</h2>
+    <ul class="items">
+    {% for g in goals %}
+      <li>{{ g.state|badge:g.tone }}<div class="grow"><div class="prose">{{ g.text }}</div>{% if g.reason %}<div class="muted">Waived: {{ g.reason }}</div>{% endif %}</div></li>
+    {% empty %}
+      <li class="empty">ARTEX has not reported goals for this task yet.</li>
+    {% endfor %}
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Reports</h2>
+    <div class="table-wrap">
+    <table class="stack-sm">
+      <tbody>
+      {% for rep in reports %}
+      <tr data-href="{% url 'reports:detail' rep.pk %}"><td data-label="Report"><a class="id" href="{% url 'reports:detail' rep.pk %}">{{ rep.report_id }}</a></td><td data-label="Kind">{% if rep.kind == 'final' %}{{ "final"|badge:"green" }}{% else %}{{ rep.kind|badge:"quiet" }}{% endif %}</td><td data-label="By">{{ rep.generated_by }}</td><td data-label="When">{{ rep.generated_at|ago }}</td></tr>
+      {% empty %}
+      <tr><td class="empty">No reports yet.{% if can_publish %} <a href="{% url 'runs:publish' run.pk %}">Publish one</a> when the findings are triaged.{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+</div>
+
+<div class="grid">
+  <section class="card">
+    <h2>Task</h2>
+    <table class="kv">
+      <tr><th scope="row">ARTEX task</th><td class="id">{{ run.task_id|default:"not created yet" }}</td></tr>
+      <tr><th scope="row">ARTEX version</th><td>{{ run.artex_version|default:"–" }}</td></tr>
+      {% if live.planning %}<tr><th scope="row">Planner</th><td>{{ live.planning }}{% if live.planning_reason %}: {{ live.planning_reason }}{% endif %}</td></tr>{% endif %}
+      <tr><th scope="row">Last activity</th><td>{{ last_activity|ago }}</td></tr>
+      <tr><th scope="row">Synced</th><td>{{ live.synced_at|ago }}</td></tr>
+      <tr><th scope="row">Hosts</th><td>{{ run.hosts|join:", " }}</td></tr>
+      <tr><th scope="row">Time limit</th><td>{{ time_limit.limit }}{% if time_limit.ends %}, deadline {{ time_limit.ends|ago }}{% elif time_limit.held %} <span class="muted">on hold while the task is paused</span>{% elif not run.finished_at %} <span class="muted">from when the task first runs</span>{% endif %}{% if time_limit.paused_at %} {{ "paused by the board"|badge:"red" }}{% endif %}</td></tr>
+      <tr><th scope="row">LLM</th><td>{% if llm.active %}{{ llm.active }}{% else %}<span class="muted">ARTEX's active profile</span>{% endif %}{% if llm.failover %} {{ llm.failover|badge:"red" }}{% endif %}
+        {% if llm.chain %}<div class="muted small">Pinned: {{ llm.chain|join:", " }}</div>{% endif %}{% if llm.reason %}<div class="muted small">{{ llm.reason }}</div>{% endif %}</td></tr>
+      {% if llm.usage or llm.usage_error %}<tr><th scope="row">Models used</th><td>{% for m in llm.usage %}<div>{{ m.model }} <span class="muted small"><span class="num">{{ m.calls }}</span> call{{ m.calls|pluralize }}, <span class="num">{{ m.input }}</span> in, <span class="num">{{ m.output }}</span> out</span></div>{% endfor %}
+        {% if llm.usage_error %}<div class="danger-text small">Not read at the last sync: {{ llm.usage_error }}</div>{% endif %}</td></tr>{% endif %}
+      {% if run.root_domain %}<tr><th scope="row">Root domain</th><td>{{ run.root_domain }}</td></tr>{% endif %}
+      <tr><th scope="row">Started by</th><td>{{ run.started_by }}{% if run.schedule %} (schedule {{ run.schedule }}){% endif %}</td></tr>
+      <tr><th scope="row">Created</th><td>{{ run.created_at|ago }}</td></tr>
+      {% if run.finished_at %}<tr><th scope="row">Finished</th><td>{{ run.finished_at|ago }}{% if run.end_reason %}, {{ run.end_reason }}{% endif %}</td></tr>{% endif %}
+      {% if run.ingested_at %}<tr><th scope="row">Collected</th><td>{{ run.ingested_at|ago }}</td></tr>{% endif %}
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Scope</h2>
+    <div class="table-wrap">
+    <table>
+      <tbody>
+      {% for s in scope_rows %}
+      <tr><td>{{ s.kind }}</td><td class="id">{{ s.value }}</td><td>{% if s.added %}{{ "registered"|badge:"green" }}{% elif s.error %}{{ "failed"|badge:"red" }}{% else %}{{ "pending"|badge:"amber" }}{% endif %}</td></tr>
+      {% if s.error %}<tr><td colspan="3" class="danger-text small">{{ s.error }}</td></tr>{% endif %}
+      {% empty %}
+      <tr><td class="empty">No extra scope rows: only the target itself.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Raw records</h2>
+    <details class="raw"><summary>Task request as sent</summary><pre class="text">{{ request_json }}</pre></details>
+    {% if outcome_json %}<details class="raw"><summary>Outcome</summary><pre class="text">{{ outcome_json }}</pre></details>{% endif %}
+    {% if run.artex_report %}<details class="raw"><summary>ARTEX’s own report</summary><pre class="text">{{ run.artex_report }}</pre></details>{% endif %}
+  </section>
+</div>
+</div>
+{% endblock %}

@@ -4,18 +4,17 @@
 """Account security for the signed-in user, and password changes and resets, every one audited."""
 
 from django.conf import settings
-from django.contrib import admin, messages
-from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse, reverse_lazy
-from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
 from audit.log import AuditError, read_tail
+from core.access import member
 from core.text import line
 
 from . import audit, flow, throttle, totp
@@ -69,8 +68,7 @@ def _detail(entry):
     return {'how': line(detail.get('method') or detail.get('reason') or '', 60), 'ip': line(detail.get('ip') or '', 45)}
 
 
-@staff_member_required
-@never_cache
+@member
 def account_view(request):
     user = request.user
     dev = flow.device(user)
@@ -99,8 +97,7 @@ def confirmed(request, form):
 
 
 @sensitive_post_parameters('current_password', 'current_code')
-@staff_member_required
-@never_cache
+@member
 @require_http_methods(['GET', 'POST'])
 def recovery_view(request):
     user = request.user
@@ -130,8 +127,7 @@ def recovery_view(request):
 
 
 @sensitive_post_parameters('current_password', 'current_code')
-@staff_member_required
-@never_cache
+@member
 @require_http_methods(['GET', 'POST'])
 def disable_view(request):
     user = request.user
@@ -160,8 +156,12 @@ def disable_view(request):
 
 
 class PasswordChange(auth_views.PasswordChangeView):
-    """The admin's password change, recorded in the audit log and under the sign-in lockout: a wrong old
-    password counts as a failed sign-in, and while locked out the old password is not checked at all."""
+    """A password change, recorded in the audit log and under the sign-in lockout: a wrong old password counts
+    as a failed sign-in, and while locked out the old password is not checked at all."""
+
+    template_name = 'accounts/password.html'
+    success_url = reverse_lazy('accounts:account')
+    extra_context = {'title': 'Change your password'}
 
     def post(self, request, *args, **kwargs):
         self.ip = throttle.client_ip(request)
@@ -181,18 +181,22 @@ class PasswordChange(auth_views.PasswordChangeView):
     def form_valid(self, form):
         name = self.request.user.get_username()
         try:
-            return audit.done(name, 'auth.password.change', name, {'ip': throttle.client_ip(self.request)},
-                              lambda: super(PasswordChange, self).form_valid(form))
+            response = audit.done(name, 'auth.password.change', name, {'ip': throttle.client_ip(self.request)},
+                                  lambda: super(PasswordChange, self).form_valid(form))
         except AuditError as exc:
             form.add_error(None, audit.unavailable(exc))
             return self.form_invalid(form)
+        messages.success(self.request, 'Your password has been changed.')
+        return response
+
+
+password_view = member(PasswordChange.as_view())
 
 
 class EmailConfigured:
     def dispatch(self, request, *args, **kwargs):
         if not settings.EMAIL_HOST:
             raise Http404
-        self.extra_context = {**admin.site.each_context(request), **(self.extra_context or {})}
         return super().dispatch(request, *args, **kwargs)
 
 

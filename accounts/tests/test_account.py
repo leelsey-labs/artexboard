@@ -26,7 +26,7 @@ class AccountPageTests(AccountTestCase):
         self.client.post(reverse('accounts:verify'), {'code': self.code(self.secret)})
 
     def test_page_shows_status_and_history(self):
-        self.client.post(reverse('admin:logout'))
+        self.client.post(reverse('accounts:logout'))
         self.password_step(password='wrong')
         self.password_step()
         self.client.post(reverse('accounts:verify'), {'code': self.code(self.secret, 1)})
@@ -49,7 +49,7 @@ class AccountPageTests(AccountTestCase):
                          [('Signed in', 'sso+mfa', '192.0.2.3'), ('Sign-in refused', 'wrong credentials', '192.0.2.2')])
 
     def test_header_links_to_it(self):
-        self.assertContains(self.client.get(reverse('admin:index')), reverse('accounts:account'))
+        self.assertContains(self.client.get(reverse('home')), reverse('accounts:account'))
 
     def test_new_recovery_codes_need_the_password(self):
         r = self.client.post(reverse('accounts:recovery'), {'current_password': 'wrong'})
@@ -93,11 +93,11 @@ class AccountPageTests(AccountTestCase):
     def test_password_change_is_under_the_lockout(self):
         new = 'another long passphrase 2027'
         for i in range(5):
-            r = self.client.post(reverse('admin:password_change'), {
+            r = self.client.post(reverse('accounts:password'), {
                 'old_password': f'wrong{i}', 'new_password1': new, 'new_password2': new})
             self.assertEqual(r.status_code, 200)
         self.assertEqual(self.audit('auth.confirm')[-1]['detail']['reason'], 'wrong password')
-        r = self.client.post(reverse('admin:password_change'), {
+        r = self.client.post(reverse('accounts:password'), {
             'old_password': PASSWORD, 'new_password1': new, 'new_password2': new})
         self.assertContains(r, 'Too many failed attempts')
         self.assertTrue(get_user_model().objects.get(pk=self.user.pk).check_password(PASSWORD))
@@ -116,14 +116,14 @@ class AccountPageTests(AccountTestCase):
 
     def test_password_change_is_audited(self):
         new = 'another long passphrase 2027'
-        r = self.client.post(reverse('admin:password_change'), {
+        r = self.client.post(reverse('accounts:password'), {
             'old_password': PASSWORD, 'new_password1': new, 'new_password2': new})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.audit('auth.password.change')[-1]['phase'], 'ok')
         self.assertTrue(get_user_model().objects.get(pk=self.user.pk).check_password(new))
 
     def test_logout_is_audited(self):
-        self.client.post(reverse('admin:logout'))
+        self.client.post(reverse('accounts:logout'))
         self.assertEqual(self.audit('auth.logout')[-1]['actor'], 'operator')
         self.assertFalse(self.signed_in())
 
@@ -183,12 +183,12 @@ class PasswordResetTests(AccountTestCase):
     def test_off_without_email(self):
         self.settings_override(EMAIL_HOST='')
         self.assertEqual(self.client.get(reverse('accounts:reset')).status_code, 404)
-        self.assertNotContains(self.client.get(reverse('admin:login')), 'Forgotten your password')
+        self.assertNotContains(self.client.get(reverse('accounts:login')), 'Forgotten your password')
 
     def test_reset_by_email_then_sign_in_still_needs_the_code(self):
         self.settings_override(EMAIL_HOST='smtp.example.test')
         secret = self.enrol()
-        self.assertContains(self.client.get(reverse('admin:login')), 'Forgotten your password')
+        self.assertContains(self.client.get(reverse('accounts:login')), 'Forgotten your password')
         r = self.client.post(reverse('accounts:reset'), {'email': 'op@example.test'})
         self.assertRedirects(r, reverse('accounts:reset_sent'))
         self.assertEqual(len(mail.outbox), 1)

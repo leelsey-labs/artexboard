@@ -1,9 +1,0 @@
-{# SPDX-FileCopyrightText: 2026 Leelsey #}
-{# SPDX-License-Identifier: MIT #}
-{% extends "admin/change_list.html" %}
-
-{% block object-tools-items %}
-<li><a href="{% url 'admin:runs_run_start' %}" class="addlink">Start a run</a></li>
-<li><a href="{% url 'admin:runs_run_approvals' %}">Approvals</a></li>
-<li><a href="{% url 'search:search' %}">Search</a></li>
-{% endblock %}

@@ -3,6 +3,13 @@
 
 from django.urls import path
 
-from .metrics import metrics_view
+from . import views
 
-urlpatterns = [path('', metrics_view, name='metrics')]
+app_name = 'scheduler'
+
+urlpatterns = [
+    path('', views.schedule_list, name='list'),
+    path('add/', views.edit, name='add'),
+    path('<int:pk>/', views.edit, name='edit'),
+    path('<int:pk>/delete/', views.delete, name='delete'),
+]

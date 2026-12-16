@@ -1,0 +1,24 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>{{ title }}</h1><p class="subtitle"><a href="{{ back }}">Back</a></p></div>
+</div>
+<form method="post" class="stack" novalidate>{% csrf_token %}
+  {% if intro %}<p class="form-note muted">{{ intro }}</p>{% endif %}
+  {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  {% for s in sections %}
+  <section class="card">
+    {% if s.title %}<h2>{{ s.title }}</h2>{% endif %}
+    {% if s.help %}<p class="form-note muted small">{{ s.help }}</p>{% endif %}
+    <div class="form-grid">{% for field in s.fields %}{% include "partials/field.html" %}{% endfor %}</div>
+  </section>
+  {% endfor %}
+  <div class="form-actions">
+    <button type="submit" class="btn">{{ submit }}</button>
+    <a class="btn light" href="{{ back }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

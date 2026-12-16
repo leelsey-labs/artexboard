@@ -4,18 +4,18 @@
 
 {% block card %}
 <h1>Sign in</h1>
-<p class="ab-lede">Controls and reports ARTEX test runs.</p>
-{% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
+<p class="lede">Controls and reports ARTEX test runs.</p>
+{% if error %}<p class="form-errors" role="alert">{{ error }}</p>{% endif %}
 {% if sso %}
-<a class="ab-btn ab-wide{% if not form %} is-primary{% endif %}" href="{% url 'accounts:sso' %}?next={{ next|urlencode }}">Continue with {{ sso_name }}</a>
-{% if form %}<p class="ab-or">or with a password</p>{% endif %}
+<a class="btn wide{% if form %} secondary{% endif %}" href="{% url 'accounts:sso' %}?next={{ next|urlencode }}">Continue with {{ sso_name }}</a>
+{% if form %}<p class="or">or with a password</p>{% endif %}
 {% endif %}
 {% if form %}
-<form method="post" action="{% url 'admin:login' %}" novalidate>{% csrf_token %}
+<form method="post" action="{% url 'accounts:login' %}" class="stack" novalidate>{% csrf_token %}
   <input type="hidden" name="next" value="{{ next }}">
-  {% for field in form %}<div class="form-row">{{ field.errors }}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endfor %}
-  <button type="submit" class="ab-btn ab-wide is-primary">Sign in</button>
+  {% for field in form %}{% include "partials/field.html" %}{% endfor %}
+  <button type="submit" class="btn wide">Sign in</button>
 </form>
-{% if reset %}<p class="ab-card-link"><a href="{% url 'accounts:reset' %}">Forgotten your password?</a></p>{% endif %}
+{% if reset %}<p class="card-link"><a href="{% url 'accounts:reset' %}">Forgotten your password?</a></p>{% endif %}
 {% endif %}
 {% endblock %}

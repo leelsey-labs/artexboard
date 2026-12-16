@@ -61,6 +61,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context.board',
             ],
         },
     },
@@ -98,7 +99,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 FILE_UPLOAD_PERMISSIONS = 0o600
 FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o700
 
-LOGIN_URL = 'admin:login'
+LOGIN_URL = 'accounts:login'
 SESSION_COOKIE_AGE = 8 * 3600
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 CSRF_COOKIE_HTTPONLY = True
@@ -151,13 +152,13 @@ EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = env_str('ARTEXBOARD_EMAIL_FROM', 'artexboard@localhost')
 PASSWORD_RESET_TIMEOUT = 3600
 
-# ARTEX, until an address is saved under ARTEX connection in the admin. Reads need the URL and password; writes
+# ARTEX, until an address is saved on the ARTEX page. Reads need the URL and password; writes
 # also need the server version on the allow-list.
 ARTEX_URL = env_str('ARTEXBOARD_ARTEX_URL')
 ARTEX_PASSWORD = env_str('ARTEXBOARD_ARTEX_PASSWORD')
 ARTEX_ALLOWED_VERSIONS = env_list('ARTEXBOARD_ALLOWED_VERSIONS')
 ARTEX_ALLOW_INSECURE_HTTP = env_bool('ARTEXBOARD_ALLOW_INSECURE_HTTP', False)
-# The ARTEX password saved in the admin: mode 600, never in the database.
+# The ARTEX password saved on the ARTEX page: mode 600, never in the database.
 ARTEX_SECRET_FILE = DATA_DIR / 'artex-secret.json'
 # Hash-chained log of every control action, kept outside the database.
 AUDIT_LOG = Path(env_str('ARTEXBOARD_AUDIT_LOG', str(DATA_DIR / 'audit.jsonl')))
@@ -165,7 +166,7 @@ AUDIT_LOG = Path(env_str('ARTEXBOARD_AUDIT_LOG', str(DATA_DIR / 'audit.jsonl')))
 EVIDENCE_VERIFIER = env_str('ARTEXBOARD_EVIDENCE_VERIFIER')
 if EVIDENCE_VERIFIER and not Path(EVIDENCE_VERIFIER).is_absolute():
     raise ImproperlyConfigured('ARTEXBOARD_EVIDENCE_VERIFIER must be an absolute path.')
-# Who management commands act as; the admin uses the signed-in user.
+# Who management commands act as; the pages use the signed-in user.
 ACTOR = env_str('ARTEXBOARD_ACTOR', env_str('USER'))
 
 LOGGING = {

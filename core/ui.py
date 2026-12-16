@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Leelsey
 # SPDX-License-Identifier: MIT
 
-"""Badges and times for the admin. Every badge names its meaning in words; the tone only reinforces it. All values
+"""Badges and times for the board's pages. Every badge names its meaning in words; the tone only reinforces it. All values
 may come from ARTEX and are escaped by format_html."""
 
 import datetime as dt
@@ -31,7 +31,7 @@ SEVERITIES = ('critical', 'high', 'medium', 'low', 'info')
 
 
 def badge(text, tone='quiet'):
-    return format_html('<span class="ab-badge tone-{}">{}</span>', tone, line(str(text), 40))
+    return format_html('<span class="badge tone-{}">{}</span>', tone, line(str(text), 40))
 
 
 def run_state(state):
@@ -69,7 +69,7 @@ def risk(level):
 def severity(sev):
     sev = str(sev or '').lower()
     cls = sev if sev in SEVERITIES else 'info'
-    return format_html('<span class="ab-sev sev-{}">{}</span>', cls, line(sev or 'unrated', 16))
+    return format_html('<span class="badge sev-{}">{}</span>', cls, line(sev or 'unrated', 16))
 
 
 def parse_time(value):
@@ -89,7 +89,7 @@ def ago(value, now=None):
     """'4 minutes ago' with the exact time on hover; a dash when unknown."""
     t = parse_time(value)
     if t is None:
-        return format_html('<span class="ab-quiet">{}</span>', '–')
+        return format_html('<span class="muted">{}</span>', '–')
     now = now or timezone.now()
     local = timezone.localtime(t)
     text = 'just now' if abs((now - t).total_seconds()) < 60 else f'{timesince(t, now).split(",")[0]} ago'

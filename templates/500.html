@@ -1,0 +1,25 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{# Rendered without a request context, so it cannot extend base.html. #}
+{% load static %}<!DOCTYPE html>
+<html lang="en-gb" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong · artexboard</title>
+  <link rel="icon" href="data:,">
+  <script src="{% static 'js/theme.js' %}"></script>
+  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="login">
+<header class="topbar"><a class="brand" href="/">artexboard</a></header>
+<main class="page" id="content">
+  <div class="card">
+    <h1>Something went wrong</h1>
+    <p class="muted">The server could not finish this request. Try again in a moment. If it keeps happening, tell an administrator what you were doing.</p>
+    <p><a class="btn light" href="/">Back to the overview</a></p>
+  </div>
+</main>
+</body>
+</html>

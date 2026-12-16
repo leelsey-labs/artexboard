@@ -1,0 +1,12 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+
+{% block title %}Page not found{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Page not found</h1>
+  <p class="muted">This page does not exist. Check the address, or start again from the overview.</p>
+  <p><a class="btn light" href="{% url 'home' %}">Back to the overview</a></p>
+</div>
+{% endblock %}

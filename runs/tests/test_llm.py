@@ -67,7 +67,7 @@ class UsageTests(FakeArtexTestCase):
         self.assertEqual(run.live['llm_usage'], [USAGE])
         self.assertEqual((run.live['llm_active'], run.live['llm_usage_error']), (self.main, ''))
         self.client.force_login(User.objects.create_superuser('ops', password='x' * 16))
-        html = self.client.get(reverse('admin:runs_run_change', args=[run.pk])).content.decode()
+        html = self.client.get(reverse('runs:detail', args=[run.pk])).content.decode()
         self.assertIn('claude-opus-5-5', html)
         self.assertIn('chain_exhausted', html)
         self.assertIn('Pinned: claude-main', html)

@@ -4,7 +4,6 @@
 from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.views import redirect_to_login
-from django.urls import reverse
 
 from .flow import METHOD, has_second_factor
 
@@ -20,5 +19,5 @@ class SecondFactorMiddleware:
         if (settings.REQUIRE_2FA and request.user.is_authenticated
                 and not has_second_factor(request.session.get(METHOD))):
             logout(request)
-            return redirect_to_login(request.get_full_path(), reverse('admin:login'))
+            return redirect_to_login(request.get_full_path())
         return self.get_response(request)

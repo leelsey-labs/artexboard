@@ -1,0 +1,48 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Runs</h1><p class="subtitle">Each run is one ARTEX task started from a check profile.</p></div>
+  <div class="actions">
+    <a class="btn light" href="{% url 'runs:approvals' %}">Approvals</a>
+    {% if can_start %}<a class="btn" href="{% url 'runs:start' %}">Start a run</a>{% endif %}
+  </div>
+</div>
+{% include "partials/filters.html" %}
+<section class="card">
+  <form method="post" action="{% url 'runs:bulk' %}">{% csrf_token %}
+  <input type="hidden" name="back" value="{{ request.get_full_path }}">
+  {% if bulk %}
+  <div class="bulk-bar bulk-form" data-selection-bar="pk">
+    <span data-selection-label="pk">Select rows to act on them.</span>
+    {% for value, label in bulk %}<button type="submit" class="btn light small" name="action" value="{{ value }}">{{ label }}</button>{% endfor %}
+  </div>
+  {% endif %}
+  <div class="table-wrap">
+  <table class="stack-sm">
+    <thead><tr>{% if bulk %}<th class="check" scope="col"><label class="check-hit"><input type="checkbox" data-select-all="pk" aria-label="Select all runs on this page"></label></th>{% endif %}<th scope="col">Run</th><th scope="col">Engagement</th><th scope="col">Target</th><th scope="col">State</th><th scope="col">ARTEX</th><th scope="col">Waiting on you</th><th scope="col">Started</th></tr></thead>
+    <tbody>
+    {% for x in rows %}
+    <tr data-href="{% url 'runs:detail' x.run.pk %}">
+      {% if bulk %}<td class="check"><label class="check-hit"><input type="checkbox" name="pk" value="{{ x.run.pk }}" aria-label="Select run {{ x.run.key }}"></label></td>{% endif %}
+      <td data-label="Run"><a class="id" href="{% url 'runs:detail' x.run.pk %}">{{ x.run.key }}</a><div class="muted small">{{ x.run.profile }}</div></td>
+      <td data-label="Engagement">{{ x.run.engagement }}</td>
+      <td data-label="Target">{{ x.target }}</td>
+      <td data-label="State">{{ x.run.state|run_state }}</td>
+      <td data-label="ARTEX">{{ x.live|task_status }}{% if x.guard_broken %} {{ "guardrail broken"|badge:"red" }}{% endif %}</td>
+      <td data-label="Waiting on you">{% if x.approvals or x.questions %}{% if x.approvals %}{{ x.approvals }} approval{{ x.approvals|pluralize }}{% endif %}{% if x.approvals and x.questions %}, {% endif %}{% if x.questions %}{{ x.questions }} question{{ x.questions|pluralize }}{% endif %}{% else %}<span class="muted">nothing</span>{% endif %}</td>
+      <td data-label="Started">{{ x.run.created_at|ago }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="8" class="empty">{% if filters.narrowed %}No runs match these filters.{% else %}No runs yet.{% if can_start %} <a href="{% url 'runs:start' %}">Start one</a>.{% endif %}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  </form>
+  {% include "partials/pagination.html" %}
+</section>
+{% endblock %}

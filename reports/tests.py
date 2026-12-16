@@ -269,6 +269,8 @@ class DownloadTests(TempDataMixin, TestCase):
         self.assertEqual(self.client.get(self.url('report.md')).status_code, 403)
         self.user.is_staff = False
         self.user.save()
+        self.assertEqual(self.client.get(self.url('report.md')).status_code, 403)
+        self.client.logout()
         self.assertEqual(self.client.get(self.url('report.md')).status_code, 302)
 
     def test_download(self):

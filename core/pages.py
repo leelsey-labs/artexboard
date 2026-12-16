@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: 2026 Leelsey
+# SPDX-License-Identifier: MIT
+
+"""Building blocks of the board's pages: lists with filters and pages, and one-form pages."""
+
+from django import forms
+from django.core.paginator import Paginator
+from django.template.response import TemplateResponse
+
+PER_PAGE = 50
+
+
+class Filters(forms.Form):
+    """A list's filters: q is the search box, the other fields the panel below it. Unset or invalid values
+    filter nothing."""
+
+    q = forms.CharField(label='Search', required=False, max_length=200,
+                        widget=forms.TextInput(attrs={'type': 'search', 'placeholder': 'Search'}))
+
+    def __init__(self, data=None, **kwargs):
+        super().__init__({k: v for k, v in (data or {}).items() if k != 'page'} or None, **kwargs)
+
+    def get(self, name):
+        """A cleaned value, or '' when unset or invalid. Subclasses set their choices before the first call."""
+        self.is_valid()
+        return (getattr(self, 'cleaned_data', None) or {}).get(name) or ''
+
+    @property
+    def narrowed(self):
+        return any(self.get(name) for name in self.fields)
+
+    @property
+    def has_more(self):
+        return len(self.fields) > 1
+
+    @property
+    def active_count(self):
+        return sum(1 for name in self.fields if name != 'q' and self.get(name))
+
+
+def paginate(request, items, per_page=PER_PAGE):
+    return Paginator(items, per_page).get_page(request.GET.get('page'))
+
+
+def form_page(request, form, title, *, subject='', back='', intro='', quote='', quote_label='', submit='Save',
+              danger=False, facts=None, status=200):
+    """One form with the context the decision needs: what it acts on, and what it will do."""
+    return TemplateResponse(request, 'form_page.html', {
+        'form': form, 'title': title, 'subject': subject, 'back': back, 'intro': intro, 'quote': quote,
+        'quote_label': quote_label, 'submit': submit, 'danger': danger, 'facts': facts or []}, status=status)

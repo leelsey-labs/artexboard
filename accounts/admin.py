@@ -8,7 +8,6 @@ from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group
-from django.utils.html import format_html_join
 
 from audit.log import AuditError, Log
 from config.admin import PlainTitle
@@ -70,7 +69,7 @@ class BoardUserAdmin(AuditedAdmin, PlainTitle, UserAdmin):
     @admin.display(description='Single sign-on')
     def single_sign_on(self, obj):
         identities = obj.identities.order_by('linked_at') if obj.pk else []
-        return format_html_join(', ', '<span class="ab-id">{}</span>', ((str(i),) for i in identities)) or '–'
+        return ', '.join(str(i) for i in identities) or '–'
 
     def _each(self, request, queryset, fn):
         """fn(actor, user) for each user, stopping at the first change that cannot be audited. The count done, or

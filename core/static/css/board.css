@@ -1,0 +1,75 @@
+/* SPDX-FileCopyrightText: 2026 Leelsey */
+/* SPDX-License-Identifier: MIT */
+
+/* artexboard additions to app.css. Every badge names its meaning in words; the tone only reinforces it:
+   amber means a person must act, red a broken guardrail or a failure, green verified or done. */
+
+.badge.tone-red { background: var(--tint-red-bg); color: var(--tint-red-fg); }
+.badge.tone-amber { background: var(--tint-amber-bg); color: var(--tint-amber-fg); }
+.badge.tone-green { background: var(--tint-green-bg); color: var(--tint-green-fg); }
+.badge.tone-blue { background: var(--tint-blue-bg); color: var(--tint-blue-fg); }
+.badge.tone-quiet { background: var(--tint-gray-bg); color: var(--tint-gray-fg); }
+.badge.sev-critical { background: #7f1d1d; color: #fff; }
+.badge.sev-high { background: #dc2626; color: #fff; }
+.badge.sev-medium { background: #c05000; color: #fff; }
+.badge.sev-low { background: #facc15; color: #111827; }
+.badge.sev-info { background: #1d4ed8; color: #fff; }
+
+.id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
+.num { font-variant-numeric: tabular-nums; }
+.prose { white-space: pre-wrap; overflow-wrap: anywhere; }
+.subtitle .badge { vertical-align: 1px; }
+h1 .badge { vertical-align: 3px; margin-left: 4px; }
+
+/* What waits on a person: one row each, most urgent first. */
+.queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.queue-item { display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--tint-amber-fg); border-radius: 10px; }
+.queue-item.red { border-left-color: var(--danger-text); }
+.queue-item.quiet { border-left-color: var(--line-2); }
+.queue-kind { font-weight: 600; }
+.queue-kind small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.queue-item p { margin: 0; }
+.queue-meta { color: var(--muted); font-size: 13px; margin-top: 2px !important; }
+@media (max-width: 640px) { .queue-item { grid-template-columns: 1fr; } }
+
+.status-line { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; color: var(--muted-strong); font-size: 14px; }
+
+/* Text an agent or a target wrote: shown as it is, never as markup. */
+pre.text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel-2); border-radius: 8px; padding: 10px 12px; font-size: 13px; max-height: 32rem; overflow: auto; }
+blockquote.quote { margin: 0; padding: 10px 14px; border-left: 3px solid var(--line-2); background: var(--bg); border-radius: 0 8px 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+details.raw summary { cursor: pointer; font-weight: 600; }
+details.raw pre.text { margin-top: 8px; }
+details.raw + details.raw { margin-top: 10px; }
+
+/* Lists of questions, goals and recent activity. */
+.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.items > li { display: flex; gap: 10px; align-items: flex-start; }
+.items > li > .grow { flex: 1; min-width: 0; }
+.items .muted { font-size: 13px; }
+.sev-summary { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; }
+
+/* Approvals: the input to judge, then the decision. */
+.approval { border-left: 4px solid var(--tint-amber-fg); }
+.approval.red { border-left-color: var(--danger-text); }
+.approval .card-header { align-items: flex-start; }
+.approval pre.text { margin: 10px 0; }
+
+/* A form page: what it acts on, then the form. */
+.form-page { max-width: 760px; }
+.form-page .card + .card { margin-top: 16px; }
+
+/* Sign-in pages: one narrow card. */
+body.login .page { max-width: 420px; }
+body.login h1 { margin-bottom: 6px; }
+body.login .lede { color: var(--muted-strong); margin: 0 0 14px; }
+body.login form.stack { gap: 12px; }
+.btn.wide { width: 100%; }
+.or { text-align: center; color: var(--muted); margin: 12px 0; font-size: 13px; }
+.card-link { margin: 14px 0 0; text-align: center; font-size: 14px; }
+.card-foot { text-align: center; color: var(--muted); font-size: 13px; margin: 0; }
+.steps { margin: 0 0 14px; padding-left: 20px; display: flex; flex-direction: column; gap: 14px; }
+.qr svg { display: block; width: 200px; height: 200px; background: #fff; padding: 8px; border-radius: 8px; margin: 8px 0; }
+code.secret { font-size: 15px; letter-spacing: .05em; word-break: break-all; }
+.recovery-codes { columns: 2; font-size: 15px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-left: 20px; }
+.visually-hidden-field { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+input.code-field { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 20px; letter-spacing: .2em; }

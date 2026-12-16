@@ -1,0 +1,55 @@
+/* SPDX-FileCopyrightText: 2025 Leelsey */
+/* SPDX-License-Identifier: MIT */
+
+/* Colour tokens shared by the app and the admin; data-theme sets the color-scheme light-dark() reads. */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --bg: light-dark(#f9fafb, #0b1120);
+  --panel: light-dark(#ffffff, #111827);
+  --panel-2: light-dark(#f3f4f6, #1f2937);
+  --field-bg: light-dark(#ffffff, #0f172a);
+  --ink: light-dark(#111827, #e5e7eb);
+  --ink-2: #374151;
+  --muted: light-dark(#6b7280, #9ca3af);
+  --muted-strong: light-dark(#4b5563, #d1d5db);
+  --line: light-dark(#e5e7eb, #273244);
+  --line-2: light-dark(#d1d5db, #374151);
+  --control: light-dark(#8b919b, #6b7280);
+  --link: light-dark(#2563eb, #60a5fa);
+  --link-hover: light-dark(#1d4ed8, #93c5fd);
+  --row-hover: light-dark(#eff6ff, #172036);
+  --btn-bg: light-dark(#111827, #e5e7eb);
+  --btn-fg: light-dark(#ffffff, #111827);
+  --danger: #b91c1c;
+  --danger-hover: #991b1b;
+  --danger-text: light-dark(#b91c1c, #f87171);
+  --ok: light-dark(#15803d, #4ade80);
+  --topbar-bg: light-dark(#111827, #030712);
+  --topbar-hover: #1f2937;
+  --shadow: light-dark(rgba(0, 0, 0, .04), rgba(0, 0, 0, .35));
+  /* Chart marks (validated against the light and dark surfaces) */
+  --chart: light-dark(#2563eb, #3b82f6);
+  --chart-hover: light-dark(#1d4ed8, #60a5fa);
+  --tint-red-bg: light-dark(#fee2e2, #450a0a);
+  --tint-red-fg: light-dark(#991b1b, #fecaca);
+  --tint-red-line: light-dark(#fecaca, #7f1d1d);
+  --tint-amber-bg: light-dark(#fef3c7, #422006);
+  --tint-amber-fg: light-dark(#92400e, #fde68a);
+  --tint-amber-line: light-dark(#fde68a, #78350f);
+  --tint-blue-bg: light-dark(#dbeafe, #172554);
+  --tint-blue-fg: light-dark(#1e40af, #bfdbfe);
+  --tint-blue-line: light-dark(#bfdbfe, #1e3a8a);
+  --tint-green-bg: light-dark(#dcfce7, #052e16);
+  --tint-green-fg: light-dark(#166534, #bbf7d0);
+  --tint-green-line: light-dark(#bbf7d0, #14532d);
+  --tint-violet-bg: light-dark(#ede9fe, #2e1065);
+  --tint-violet-fg: light-dark(#5b21b6, #ddd6fe);
+  --tint-gray-bg: light-dark(#f3f4f6, #1f2937);
+  --tint-gray-fg: light-dark(#4b5563, #d1d5db);
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="auto"] { color-scheme: light dark; }
+@media print {
+  :root, :root[data-theme] { color-scheme: light; }
+}

@@ -1,0 +1,12 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+
+{% block title %}Not allowed{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>You do not have access to this page</h1>
+  <p class="muted">Your account does not allow this. Ask an administrator if you need access.</p>
+  <p><a class="btn light" href="{% url 'home' %}">Back to the overview</a></p>
+</div>
+{% endblock %}

@@ -1,17 +1,12 @@
 {# SPDX-FileCopyrightText: 2026 Leelsey #}
 {# SPDX-License-Identifier: MIT #}
-{% extends "admin/base_site.html" %}
+{% extends "base.html" %}
 
-{% block title %}{% if error %}Error: {% endif %}{{ block.super }}{% endblock %}
-{% block bodyclass %}{{ block.super }} ab-auth{% endblock %}
-{% block usertools %}{% endblock %}
-{% block nav-global %}{% endblock %}
-{% block nav-sidebar %}{% endblock %}
-{% block nav-breadcrumbs %}{% endblock %}
-{% block content_title %}{% endblock %}
-{% block messages %}{% endblock %}
+{% block title %}{% if error %}Error: {% endif %}{{ title }}{% endblock %}
+{% block body_class %}login{% endblock %}
+{% block header %}<header class="topbar"><a class="brand" href="{% url 'home' %}">artexboard</a></header>{% endblock %}
 
 {% block content %}
-<div class="ab-card">{% block card %}{% endblock %}</div>
-<p class="ab-card-foot">Sign-ins, including refused ones, are written to the audit log.</p>
+<div class="card">{% block card %}{% endblock %}</div>
+<p class="card-foot">Sign-ins, including refused ones, are written to the audit log.</p>
 {% endblock %}

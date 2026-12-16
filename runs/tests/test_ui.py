@@ -52,10 +52,10 @@ class PageTests(FakeArtexTestCase):
         Run.objects.filter(pk=run.pk).update(
             goals=[{'id': '1', 'text': '<img src=x onerror=alert(1)>', 'state': 'open'}],
             last_error='<script>x</script>', live={'status': 'running', 'guards_ok': True})
-        page = self.client.get(reverse('admin:runs_run_change', args=[run.pk])).content.decode()
+        page = self.client.get(reverse('runs:detail', args=[run.pk])).content.decode()
         for action in ('sync', 'pause'):
-            self.assertIn(reverse('admin:runs_run_action', args=[run.pk, action]), page)
-        self.assertIn(reverse('admin:runs_run_stop', args=[run.pk]), page)
+            self.assertIn(reverse('runs:action', args=[run.pk, action]), page)
+        self.assertIn(reverse('runs:stop', args=[run.pk]), page)
         self.assertIn('&lt;img src=x', page)
         self.assertIn('&lt;script&gt;x', page)
         self.assertNotIn('<script>x', page)
@@ -63,23 +63,23 @@ class PageTests(FakeArtexTestCase):
 
     def test_run_actions(self):
         run = self.start()
-        url = reverse('admin:runs_run_action', args=[run.pk, 'pause'])
+        url = reverse('runs:action', args=[run.pk, 'pause'])
         self.assertEqual(self.client.get(url).status_code, 405)
         self.assertEqual(self.client.post(url).status_code, 302)
         self.assertTrue(self.fake.task['paused'])
         self.assertIn('task.pause', self.audit_text())
         self.assertTrue(Run.objects.get(pk=run.pk).live['paused'])  # refreshed, so the page offers Resume
-        self.client.post(reverse('admin:runs_run_action', args=[run.pk, 'resume']))
+        self.client.post(reverse('runs:action', args=[run.pk, 'resume']))
         self.assertFalse(self.fake.task['paused'])
-        self.assertEqual(self.client.post(reverse('admin:runs_run_action', args=[run.pk, 'delete'])).status_code,
+        self.assertEqual(self.client.post(reverse('runs:action', args=[run.pk, 'delete'])).status_code,
                          404)
 
     def test_viewer_cannot_pause(self):
         run = self.start()
         self.viewer()
-        page = self.client.get(reverse('admin:runs_run_change', args=[run.pk])).content.decode()
-        self.assertNotIn(reverse('admin:runs_run_action', args=[run.pk, 'pause']), page)
-        self.assertEqual(self.client.post(reverse('admin:runs_run_action', args=[run.pk, 'pause'])).status_code,
+        page = self.client.get(reverse('runs:detail', args=[run.pk])).content.decode()
+        self.assertNotIn(reverse('runs:action', args=[run.pk, 'pause']), page)
+        self.assertEqual(self.client.post(reverse('runs:action', args=[run.pk, 'pause'])).status_code,
                          403)
         self.assertFalse(self.fake.task['paused'])
 
@@ -91,18 +91,18 @@ class PageTests(FakeArtexTestCase):
                                                              'status': 200}}]))
         sync(run.key)
         f = Finding.objects.get(run=run)
-        page = self.client.get(reverse('admin:runs_finding_change', args=[f.pk])).content.decode()
+        page = self.client.get(reverse('runs:finding', args=[f.pk])).content.decode()
         self.assertIn('SQLi &lt;b&gt;', page)
         self.assertIn('&lt;script&gt;s', page)
         self.assertIn('?q=&lt;x&gt;', page)
         self.assertNotIn('<script>s', page)
-        self.assertIn(reverse('admin:runs_finding_triage', args=[f.pk]), page)
+        self.assertIn(reverse('runs:triage', args=[f.pk]), page)
 
     def test_approvals_link_their_run(self):
         run = self.start()
         self.fake.set_pending(pending_dict(task_id=run.task_id))
-        page = self.client.get(reverse('admin:runs_run_approvals'))
-        self.assertContains(page, reverse('admin:runs_run_change', args=[run.pk]))
+        page = self.client.get(reverse('runs:approvals'))
+        self.assertContains(page, reverse('runs:detail', args=[run.pk]))
         self.assertContains(page, 'medium risk')
 
     def test_lists_render_badges(self):
@@ -111,8 +111,8 @@ class PageTests(FakeArtexTestCase):
         sync(run.key)
         Schedule.objects.create(slug='weekly', profile=self.profile, cron='0 2 * * 1', timezone='Europe/London',
                                 base_url='https://app.example.test', engagement='acme-2026')
-        for name, text in (('runs_run_changelist', 'ab-badge'), ('runs_finding_changelist', 'sev-critical'),
-                           ('runs_question_changelist', '<h1>Questions</h1>'),
-                           ('reports_report_changelist', '<h1>Reports</h1>'),
-                           ('scheduler_schedule_changelist', 'Next run')):
-            self.assertContains(self.client.get(reverse(f'admin:{name}')), text, msg_prefix=name)
+        for name, text in (('runs:list', 'badge tone-'), ('runs:findings', 'sev-critical'),
+                           ('runs:questions', '<h1>Questions</h1>'),
+                           ('reports:list', '<h1>Reports</h1>'),
+                           ('scheduler:list', 'Next run')):
+            self.assertContains(self.client.get(reverse(name)), text, msg_prefix=name)

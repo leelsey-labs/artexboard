@@ -7,11 +7,14 @@ from . import account, views
 
 app_name = 'accounts'
 urlpatterns = [
+    path('login/', views.login_view, name='login'),
+    path('logout/', views.logout_view, name='logout'),
     path('login/verify/', views.verify_view, name='verify'),
     path('login/enrol/', views.enrol_view, name='enrol'),
     path('login/sso/', views.sso_start, name='sso'),
     path('login/sso/callback/', views.sso_callback, name='sso_callback'),
     path('account/', account.account_view, name='account'),
+    path('account/password/', account.password_view, name='password'),
     path('account/authenticator/', views.enrol_view, name='replace'),
     path('account/recovery-codes/', account.recovery_view, name='recovery'),
     path('account/two-step/off/', account.disable_view, name='disable'),

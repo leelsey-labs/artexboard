@@ -1,0 +1,36 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Schedules</h1><p class="subtitle">Check profiles run against a target on a timetable by the daemon.</p></div>
+  {% if can_add %}<div class="actions"><a class="btn" href="{% url 'scheduler:add' %}">Add a schedule</a></div>{% endif %}
+</div>
+{% include "partials/filters.html" %}
+<section class="card">
+  <div class="table-wrap">
+  <table class="stack-sm">
+    <thead><tr><th scope="col">Schedule</th><th scope="col">Profile</th><th scope="col">When</th><th scope="col">Status</th><th scope="col">Next run</th><th scope="col">Last run</th><th scope="col">Skipped</th>{% if can_change or perms.scheduler.delete_schedule %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for x in rows %}
+    <tr>
+      <td data-label="Schedule">{% if can_change %}<a href="{% url 'scheduler:edit' x.s.pk %}">{{ x.s.slug }}</a>{% else %}{{ x.s.slug }}{% endif %}<div class="muted small">{{ x.s.engagement }}, {{ x.s.base_url }}</div></td>
+      <td data-label="Profile"><a href="{% url 'runs:profile' x.s.profile.pk %}">{{ x.s.profile }}</a></td>
+      <td data-label="When"><span class="id">{{ x.s.cron }}</span> <span class="muted small">{{ x.s.timezone|default:"UTC" }}</span></td>
+      <td data-label="Status">{% if x.s.enabled %}{{ "enabled"|badge:"green" }}{% else %}{{ "disabled"|badge:"quiet" }}{% endif %}</td>
+      <td data-label="Next run">{% if x.problem %}{{ x.problem|badge:"red" }}{% elif x.next %}{{ x.next|ago }}{% else %}–{% endif %}</td>
+      <td data-label="Last run">{{ x.s.last_slot|ago }}{% if x.s.last_run %} <span class="id">{{ x.s.last_run }}</span>{% endif %}</td>
+      <td data-label="Skipped" class="num">{{ x.s.skipped }}</td>
+      {% if can_change or perms.scheduler.delete_schedule %}<td data-label="Actions">{% if perms.scheduler.delete_schedule and perms.runs.start_run %}<form method="post" action="{% url 'scheduler:delete' x.s.pk %}" class="inline-form" data-confirm="Delete schedule {{ x.s.slug }}? Runs it started are kept.">{% csrf_token %}<button type="submit" class="btn light small">Delete</button></form>{% endif %}</td>{% endif %}
+    </tr>
+    {% empty %}
+    <tr><td colspan="8" class="empty">{% if filters.narrowed %}No schedules match these filters.{% else %}No schedules yet.{% if can_add %} <a href="{% url 'scheduler:add' %}">Add one</a>.{% endif %}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% include "partials/pagination.html" %}
+</section>
+{% endblock %}

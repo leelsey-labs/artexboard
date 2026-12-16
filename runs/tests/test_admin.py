@@ -24,15 +24,15 @@ class AdminTests(FakeArtexTestCase):
 
     def test_pages_render(self):
         run = self.start()
-        for name, args in (('runs_run_changelist', []), ('runs_run_change', [run.pk]), ('runs_run_start', []),
-                           ('runs_run_approvals', []), ('runs_run_extend', [run.pk]), ('runs_run_stop', [run.pk]),
-                           ('runs_run_publish', [run.pk]), ('runs_question_changelist', []),
-                           ('runs_finding_changelist', []), ('runs_checkprofile_changelist', []),
-                           ('scheduler_schedule_changelist', []), ('reports_report_changelist', [])):
-            self.assertEqual(self.client.get(reverse(f'admin:{name}', args=args)).status_code, 200, name)
+        for name, args in (('runs:list', []), ('runs:detail', [run.pk]), ('runs:start', []),
+                           ('runs:approvals', []), ('runs:extend', [run.pk]), ('runs:stop', [run.pk]),
+                           ('runs:publish', [run.pk]), ('runs:questions', []),
+                           ('runs:findings', []), ('runs:profiles', []),
+                           ('scheduler:list', []), ('reports:list', [])):
+            self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 200, name)
 
     def test_start_run(self):
-        r = self.client.post(reverse('admin:runs_run_start'), {
+        r = self.client.post(reverse('runs:start'), {
             'profile': self.profile.pk, 'base_url': 'https://app.example.test', 'hosts': '',
             'root_domain': 'example.test', 'engagement': 'acme-2026'})
         self.assertEqual(r.status_code, 302)
@@ -44,15 +44,15 @@ class AdminTests(FakeArtexTestCase):
     def test_viewer_cannot_control(self):
         run = self.start()
         self.viewer()
-        self.assertEqual(self.client.get(reverse('admin:runs_run_start')).status_code, 403)
-        self.assertEqual(self.client.post(reverse('admin:runs_run_stop', args=[run.pk]),
+        self.assertEqual(self.client.get(reverse('runs:start')).status_code, 403)
+        self.assertEqual(self.client.post(reverse('runs:stop', args=[run.pk]),
                                           {'reason': 'done'}).status_code, 403)
-        self.assertEqual(self.client.get(reverse('admin:runs_run_approvals')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('runs:approvals')).status_code, 200)
 
     def test_decide_needs_matching_hash(self):
         p = pending_dict()
         self.fake.set_pending(p)
-        url = reverse('admin:runs_run_approvals')
+        url = reverse('runs:approvals')
         page = self.client.get(url)
         self.assertNotContains(page, '\x1b')
         self.client.post(url, {'approval_id': 5, 'input_sha256': '0' * 64, 'decision': 'allow'})
@@ -67,9 +67,9 @@ class AdminTests(FakeArtexTestCase):
                                              summary='OPERATOR INPUT REQUESTED: <b>OTP?</b>'))
         sync(run.key)
         q = Question.objects.get(run=run)
-        page = self.client.get(reverse('admin:runs_question_answer', args=[q.pk]))
+        page = self.client.get(reverse('runs:answer', args=[q.pk]))
         self.assertContains(page, '&lt;b&gt;OTP?&lt;/b&gt;')
-        self.client.post(reverse('admin:runs_question_answer', args=[q.pk]), {'message': '123456'})
+        self.client.post(reverse('runs:answer', args=[q.pk]), {'message': '123456'})
         q.refresh_from_db()
         self.assertTrue(q.answered)
         self.assertEqual(q.answered_by, 'ops')
@@ -80,7 +80,7 @@ class AdminTests(FakeArtexTestCase):
         self.fake.set_findings({'id': 9, 'finding_id': '9', 'name': 'SQLi'})
         sync(run.key)
         f = Finding.objects.get(run=run)
-        self.client.post(reverse('admin:runs_finding_triage', args=[f.pk]), {
+        self.client.post(reverse('runs:triage', args=[f.pk]), {
             'cvss': 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H', 'cwe': 'CWE-89', 'owasp': '', 'exclude': '',
             'note': ''})
         f.refresh_from_db()
@@ -100,12 +100,13 @@ class OverviewTests(FakeArtexTestCase):
             live={'status': 'running', 'pending_approvals': 2, 'open_questions': 1, 'guards_ok': False,
                   'synced_at': '2026-12-16T00:00:00Z'})
         Question.objects.create(run=run, seq=1, intent_id='7', text='OPERATOR INPUT REQUESTED: <script>x</script>')
-        page = self.client.get(reverse('admin:index')).content.decode()
-        guard, held, asked = (page.index(t) for t in ('Guardrail broken', '2 tool calls held', 'Question'))
+        page = self.client.get(reverse('home')).content.decode()
+        queue = page[page.index('Waiting on you'):]  # past the menu, which links Questions too
+        guard, held, asked = (queue.index(t) for t in ('Guardrail broken', '2 tool calls held', 'Question'))
         self.assertLess(guard, held)
         self.assertLess(held, asked)
-        self.assertIn(reverse('admin:runs_run_approvals'), page)
-        self.assertIn(reverse('admin:runs_question_answer', args=[Question.objects.get().pk]), page)
+        self.assertIn(reverse('runs:approvals'), page)
+        self.assertIn(reverse('runs:answer', args=[Question.objects.get().pk]), page)
         self.assertIn('&lt;script&gt;x&lt;/script&gt;', page)
         self.assertNotIn('<script>x', page)
         self.assertNotIn('OPERATOR INPUT REQUESTED', page)
@@ -114,14 +115,15 @@ class OverviewTests(FakeArtexTestCase):
         self.assertIn('not running', page)
 
     def test_index_says_when_nothing_waits(self):
-        self.assertContains(self.client.get(reverse('admin:index')), 'Nothing is waiting on you.')
+        self.assertContains(self.client.get(reverse('home')), 'Nothing is waiting on you.')
 
     def test_index_hides_overview_without_view_permission(self):
         u = User.objects.create_user('nobody', password='x' * 16, is_staff=True)
         self.client.force_login(u)
-        page = self.client.get(reverse('admin:index'))
+        page = self.client.get(reverse('home'))
         self.assertEqual(page.status_code, 200)
-        self.assertNotContains(page, 'board-overview')
+        self.assertNotContains(page, 'Waiting on you')
+        self.assertContains(page, 'cannot see runs')
 
 
 class DaemonTests(FakeArtexTestCase):

@@ -1,0 +1,63 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ p.slug }} <span class="muted">v{{ p.version }}</span>{% if has_run %} {{ "has run"|badge:"quiet" }}{% endif %}</h1>
+    <p class="subtitle"><a href="{% url 'runs:profiles' %}">Check profiles</a>{% if p.notes %}, {{ p.notes }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if can_start %}<a class="btn light" href="{% url 'runs:start' %}?profile={{ p.pk }}">Start a run</a>{% endif %}
+    {% if can_add %}<a class="btn light" href="{% url 'runs:profile_version' p.pk %}">New version</a>{% endif %}
+    {% if can_edit %}<a class="btn" href="{% url 'runs:profile_edit' p.pk %}">Change</a>{% endif %}
+  </div>
+</div>
+{% if has_run %}<p class="form-note muted">This version has run, so it stays as it ran. Save a new version to change it.</p>{% endif %}
+
+<div class="grid grid-2 align-start">
+<div class="grid">
+  <section class="card">
+    <h2>ARTEX task</h2>
+    <table class="kv">
+      <tr><th scope="row">Task mode</th><td>{{ p.task_mode|default:"ARTEX default" }}</td></tr>
+      <tr><th scope="row">Coverage profile</th><td>{{ p.coverage_profile|default:"ARTEX default" }}</td></tr>
+      <tr><th scope="row">Time limit</th><td>{{ limit }}</td></tr>
+      <tr><th scope="row">Quiet planning</th><td>{% if p.plan_quiet_mode is None %}ARTEX default{% elif p.plan_quiet_mode %}on{% else %}off{% endif %}</td></tr>
+      <tr><th scope="row">Turbo</th><td>{% if p.turbo %}{{ "on"|badge:"red" }}{% else %}{{ "off"|badge:"green" }}{% endif %}</td></tr>
+      <tr><th scope="row">Target gate</th><td>{% if p.target_gate %}{{ "on"|badge:"green" }}{% else %}{{ "off"|badge:"red" }}{% endif %}</td></tr>
+      <tr><th scope="row">LLM profiles</th><td>{{ p.llm_profiles|join:", "|default:"ARTEX's active profile" }}</td></tr>
+      <tr><th scope="row">Created</th><td>{{ p.created_at|ago }}</td></tr>
+    </table>
+  </section>
+  <section class="card"><h2>Goal template</h2><pre class="text">{{ p.goal_template }}</pre></section>
+  {% if p.description_template %}<section class="card"><h2>Description template</h2><pre class="text">{{ p.description_template }}</pre></section>{% endif %}
+  <section class="card">
+    <h2>Rules and scope</h2>
+    <details class="raw"{% if json.intercept_rules %} open{% endif %}><summary>Intercept rules</summary><pre class="text">{{ json.intercept_rules|default:"None" }}</pre></details>
+    <details class="raw"{% if json.scope %} open{% endif %}><summary>Scope rows</summary><pre class="text">{{ json.scope|default:"None" }}</pre></details>
+    {% if json.coverage_risk_classes %}<details class="raw"><summary>Coverage risk classes</summary><pre class="text">{{ json.coverage_risk_classes }}</pre></details>{% endif %}
+  </section>
+</div>
+<div class="grid">
+  <section class="card">
+    <div class="card-header"><h2>Runs</h2>{% if run_count %}<span class="muted small">{{ run_count }} in all</span>{% endif %}</div>
+    <ul class="items">
+    {% for r in runs %}
+      <li><div class="grow"><a class="id" href="{% url 'runs:detail' r.pk %}">{{ r.key }}</a> {{ r.state|run_state }}<div class="muted">{{ r.engagement }}, {{ r.created_at|ago }}</div></div></li>
+    {% empty %}
+      <li class="empty">Not run yet.</li>
+    {% endfor %}
+    </ul>
+  </section>
+  {% if versions %}
+  <section class="card">
+    <h2>Other versions</h2>
+    <ul class="items">{% for v in versions %}<li><a href="{% url 'runs:profile' v.pk %}">v{{ v.version }}</a> <span class="muted">{{ v.created_at|ago }}</span></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+</div>
+</div>
+{% endblock %}

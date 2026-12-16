@@ -18,13 +18,13 @@ class LoginForm(forms.Form):
 class CodeForm(forms.Form):
     code = forms.CharField(label='Authentication code', max_length=32, help_text='Six digits from your '
                            'authenticator app, or one of your recovery codes.', widget=forms.TextInput(
-                               attrs={'autocomplete': 'one-time-code', 'autofocus': True, 'class': 'ab-code',
+                               attrs={'autocomplete': 'one-time-code', 'autofocus': True, 'class': 'code-field',
                                       **NO_AUTOFILL}))
 
 
 class EnrolForm(forms.Form):
     code = forms.CharField(label='Code from the app', max_length=16, widget=forms.TextInput(
-        attrs={'autocomplete': 'one-time-code', 'inputmode': 'numeric', 'class': 'ab-code', **NO_AUTOFILL}))
+        attrs={'autocomplete': 'one-time-code', 'inputmode': 'numeric', 'class': 'code-field', **NO_AUTOFILL}))
 
 
 class Confirm:
@@ -42,7 +42,7 @@ class Confirm:
             self.fields['current_code'] = forms.CharField(
                 label='Code from your current authenticator', max_length=16,
                 widget=forms.TextInput(attrs={'autocomplete': 'one-time-code', 'inputmode': 'numeric',
-                                              'class': 'ab-code', **NO_AUTOFILL}))
+                                              'class': 'code-field', **NO_AUTOFILL}))
 
     def clean(self):
         data = super().clean()

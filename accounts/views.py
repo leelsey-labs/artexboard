@@ -4,8 +4,8 @@
 """Sign-in: password or single sign-on, then an authenticator code, with enrolment when one is required."""
 
 from django.conf import settings
-from django.contrib import admin
 from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth import views as auth_views
 from django.db import transaction
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import redirect
@@ -29,8 +29,7 @@ BAD_LOGIN = 'Enter the correct username and password for a staff account. Both a
 
 
 def page(request, template, context, status=200):
-    ctx = {**admin.site.each_context(request), **context}
-    return TemplateResponse(request, template, ctx, status=status)
+    return TemplateResponse(request, template, context, status=status)
 
 
 def login_page(request, form=None, next_url='', error='', status=200):
@@ -86,13 +85,17 @@ def login_view(request, extra_context=None):
         return login_page(request, form, next_url, audit.unavailable(exc), status=503)
 
 
+logout_view = auth_views.LogoutView.as_view(template_name='accounts/logged_out.html',
+                                          extra_context={'title': 'Signed out'})
+
+
 @sensitive_post_parameters('code')
 @csrf_protect
 @never_cache
 def verify_view(request):
     user, pending = flow.pending(request, 'accounts:verify')
     if user is None:
-        return redirect('admin:login')
+        return redirect('accounts:login')
     form = CodeForm(request.POST or None)
     error = ''
     if request.method == 'POST' and form.is_valid():
@@ -155,7 +158,7 @@ def enrol_view(request):
     else:
         user, pending = flow.pending(request, 'accounts:enrol')
         if user is None:
-            return redirect('admin:login')
+            return redirect('accounts:login')
     secret = _enrol_secret(request, user)
 
     def make(data=None):

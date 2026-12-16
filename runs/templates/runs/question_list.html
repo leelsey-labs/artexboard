@@ -1,0 +1,30 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Questions</h1><p class="subtitle">What the agents asked an operator, newest run first.</p></div></div>
+{% include "partials/filters.html" %}
+<section class="card">
+  <div class="table-wrap">
+  <table class="stack-sm">
+    <thead><tr><th scope="col">Question</th><th scope="col">Run</th><th scope="col">State</th><th scope="col">Asked</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+    <tbody>
+    {% for x in rows %}
+    <tr>
+      <td data-label="Question"><div class="prose">{{ x.text }}</div></td>
+      <td data-label="Run"><a class="id" href="{% url 'runs:detail' x.q.run.pk %}">{{ x.q.run.key }}</a><div class="muted small">{{ x.q.run.engagement }}, intent {{ x.q.intent_id }}</div></td>
+      <td data-label="State">{% if x.q.answered %}{% if x.q.answered_by %}{{ "answered by "|add:x.q.answered_by|badge:"green" }}{% else %}{{ "answered"|badge:"green" }}{% endif %}{% elif x.q.resumed %}{{ "moved on"|badge:"quiet" }}{% else %}{{ "waiting"|badge:"amber" }}{% endif %}</td>
+      <td data-label="Asked">{{ x.q.ts|ago }}</td>
+      <td data-label="Action">{% if x.q.open and can_answer %}<a class="btn small" href="{% url 'runs:answer' x.q.pk %}">Answer</a>{% endif %}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="empty">{% if filters.narrowed %}No questions match these filters.{% else %}No questions so far.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% include "partials/pagination.html" %}
+</section>
+{% endblock %}

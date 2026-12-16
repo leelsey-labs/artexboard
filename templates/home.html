@@ -1,0 +1,82 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Overview</h1>
+    <p class="subtitle">Signed in as {{ user.get_username }}. This page refreshes every minute.</p>
+  </div>
+  {% if ov and perms.runs.start_run %}<div class="actions"><a class="btn" href="{% url 'runs:start' %}">Start a run</a></div>{% endif %}
+</div>
+
+{% if ov %}
+<section class="card" aria-labelledby="queue-title">
+  <h2 id="queue-title">Waiting on you</h2>
+  <ul class="queue">
+  {% for item in ov.queue %}
+    <li class="queue-item{% if item.tone == 'red' %} red{% elif item.tone == 'quiet' %} quiet{% endif %}">
+      <div class="queue-kind">{{ item.kind }}{% if item.sub or item.since %}<small>{% if item.sub %}{{ item.sub }}{% else %}{{ item.since|ago }}{% endif %}</small>{% endif %}</div>
+      <div><p>{{ item.text }}</p><p class="queue-meta">{{ item.meta }}</p></div>
+      <div><a class="btn{% if item.tone == 'quiet' %} light{% endif %}" href="{{ item.url }}">{{ item.action }}</a></div>
+    </li>
+  {% empty %}
+    <li class="empty">Nothing is waiting on you. New approvals and questions appear here after the next sync.</li>
+  {% endfor %}
+  </ul>
+</section>
+
+<div class="status-line card" role="status">
+  <span>Daemon {% if ov.daemon.last_tick %}last ran {{ ov.daemon.last_tick|ago }}{% else %}has not run yet{% endif %}
+    {% if ov.daemon.stale %}{{ "not running"|badge:"red" }}{% endif %}</span>
+  <span>Writes to ARTEX {% if ov.daemon.gate_ok %}{{ "allowed"|badge:"green" }}{% else %}{{ "paused by the version gate"|badge:"red" }}{% endif %}</span>
+  <span>Sync errors since the daemon started: <span class="num">{{ ov.daemon.sync_errors }}</span></span>
+  {% if ov.refused %}<span><a href="{% url 'runs:list' %}?state=submit_failed">{{ ov.refused }} run{{ ov.refused|pluralize }} refused by ARTEX</a></span>{% endif %}
+</div>
+
+<div class="grid grid-2 align-start">
+<section class="card">
+  <div class="card-header"><h2>Runs in progress</h2><a href="{% url 'runs:list' %}">All runs</a></div>
+  <div class="table-wrap">
+  <table class="stack-sm">
+    <thead><tr><th scope="col">Run</th><th scope="col">Target</th><th scope="col">State</th><th scope="col">Waiting</th><th scope="col">Synced</th></tr></thead>
+    <tbody>
+    {% for r in ov.runs %}
+    <tr data-href="{% url 'runs:detail' r.run.pk %}">
+      <td data-label="Run"><a class="id" href="{% url 'runs:detail' r.run.pk %}">{{ r.run.key }}</a><div class="muted small">{{ r.run.engagement }}, {{ r.run.profile }}</div></td>
+      <td data-label="Target">{{ r.host }}</td>
+      <td data-label="State">{{ r.run.state|run_state }} {{ r.live|task_status }}</td>
+      <td data-label="Waiting">{% if r.approvals %}{{ r.approvals }} approval{{ r.approvals|pluralize }}{% endif %}{% if r.approvals and r.questions %}, {% endif %}{% if r.questions %}{{ r.questions }} question{{ r.questions|pluralize }}{% endif %}{% if not r.approvals and not r.questions %}<span class="muted">nothing</span>{% endif %}</td>
+      <td data-label="Synced">{{ r.live.synced_at|ago }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="empty">No runs in progress.{% if perms.runs.start_run %} <a href="{% url 'runs:start' %}">Start a run</a> or wait for a schedule.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Recent activity</h2>
+  {% if ov.audit_error %}<p class="form-errors">The audit log cannot be read: {{ ov.audit_error }}</p>{% endif %}
+  <ul class="items">
+  {% for e in ov.audit %}
+    <li><div class="grow"><span class="id">{{ e.action }}</span>{% if e.target %} {{ e.target }}{% endif %}
+      {% if e.phase == 'error' %}{{ "failed"|badge:"red" }}{% elif e.phase == 'attempt' %}{{ "outcome not recorded"|badge:"amber" }}{% endif %}
+      <div class="muted">{{ e.actor }}, {{ e.time|ago }}</div>
+      {% if e.error %}<div class="danger-text small">{{ e.error }}</div>{% endif %}</div></li>
+  {% empty %}
+    <li class="empty">No audited actions yet.</li>
+  {% endfor %}
+  </ul>
+</section>
+</div>
+{% else %}
+<section class="card"><p class="empty">Your account cannot see runs. Ask an administrator for access.</p></section>
+{% endif %}
+{% endblock %}

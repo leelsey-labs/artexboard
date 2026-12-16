@@ -1,0 +1,25 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{# Rendered by Django's CSRF failure view without a request context, so it cannot extend base.html. #}
+{% load static %}<!DOCTYPE html>
+<html lang="en-gb" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Form expired · artexboard</title>
+  <link rel="icon" href="data:,">
+  <script src="{% static 'js/theme.js' %}"></script>
+  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="login">
+<header class="topbar"><a class="brand" href="/">artexboard</a></header>
+<main class="page" id="content">
+  <div class="card">
+    <h1>This form has expired</h1>
+    <p class="muted">The page was open for too long or your session ended, so nothing was saved. Open the page again and submit it once more. If you were signed out, you will be asked to sign in first.</p>
+    <p class="actions"><a class="btn" href="/">Back to the overview</a></p>
+  </div>
+</main>
+</body>
+</html>

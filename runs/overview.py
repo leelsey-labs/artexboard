@@ -32,7 +32,7 @@ def question_text(text, limit=0):
 
 
 def _run_url(r):
-    return reverse('admin:runs_run_change', args=[r.pk])
+    return reverse('runs:detail', args=[r.pk])
 
 
 def _int(v):
@@ -72,13 +72,13 @@ def queue(runs, questions, now=None):
         held = _int(live.get('pending_approvals'))
         if held:
             amber.append({'kind': 'Approval', 'sub': f'{held} tool call{"s" if held != 1 else ""} held',
-                          'url': reverse('admin:runs_run_approvals'), 'action': 'Review',
+                          'url': reverse('runs:approvals'), 'action': 'Review',
                           'text': (f'ARTEX is holding {held} tool calls until someone allows or denies them.'
                                    if held != 1 else 'ARTEX is holding a tool call until someone allows or denies it.'),
                           'meta': f'{where}, task {r.task_id}', 'since': live.get('synced_at')})
     for q in questions:
         amber.append({'kind': 'Question', 'since': q.ts or None, 'tone': '',
-                      'url': reverse('admin:runs_question_answer', args=[q.pk]), 'action': 'Answer',
+                      'url': reverse('runs:answer', args=[q.pk]), 'action': 'Answer',
                       'text': question_text(q.text, 280),
                       'meta': f'Run {q.run.key} for {q.run.engagement}, intent {q.intent_id}'})
     for r in Run.objects.filter(state=Run.State.INGESTED).annotate(

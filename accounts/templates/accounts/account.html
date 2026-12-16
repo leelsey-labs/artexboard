@@ -1,72 +1,68 @@
 {# SPDX-FileCopyrightText: 2026 Leelsey #}
 {# SPDX-License-Identifier: MIT #}
-{% extends "admin/base_site.html" %}
+{% extends "base.html" %}
 {% load ui %}
 
-{% block breadcrumbs %}<ol class="breadcrumbs"><li><a href="{% url 'admin:index' %}">Home</a></li>
-<li aria-current="page">Account security</li></ol>{% endblock %}
-
 {% block content %}
-<div id="content-main" class="ab-account">
-  <section class="ab-panel">
+<div class="page-header"><div><h1>Account security</h1><p class="subtitle">Signed in as {{ user.get_username }} with {{ method|default:"an unknown method" }}.</p></div></div>
+<div class="grid grid-2 align-start">
+<div class="grid">
+  <section class="card">
     <h2>Two-step verification</h2>
-    <div class="ab-panel-body">
     {% if device %}
       <p>{{ "on"|badge:"green" }} An authenticator app has been confirmed since {{ device.confirmed_at|date:"j F Y" }}. {{ codes_left }} of 10 recovery codes are unused.</p>
-      {% if low %}<p class="errornote">Only {{ codes_left }} recovery code{{ codes_left|pluralize }} left. Make new ones before you run out.</p>{% endif %}
-      <div class="ab-actions">
-        <a class="ab-btn" href="{% url 'accounts:replace' %}">Replace authenticator</a>
-        <a class="ab-btn" href="{% url 'accounts:recovery' %}">New recovery codes</a>
-        {% if not required %}<a class="ab-btn is-danger" href="{% url 'accounts:disable' %}">Turn off</a>{% endif %}
+      {% if low %}<p class="form-errors">Only {{ codes_left }} recovery code{{ codes_left|pluralize }} left. Make new ones before you run out.</p>{% endif %}
+      <div class="actions">
+        <a class="btn light" href="{% url 'accounts:replace' %}">Replace authenticator</a>
+        <a class="btn light" href="{% url 'accounts:recovery' %}">New recovery codes</a>
+        {% if not required %}<a class="btn danger" href="{% url 'accounts:disable' %}">Turn off</a>{% endif %}
       </div>
     {% else %}
       <p>{{ "off"|badge:"amber" }} Your password alone signs you in.</p>
-      <div class="ab-actions"><a class="ab-btn is-primary" href="{% url 'accounts:replace' %}">Set up an authenticator</a></div>
+      <div class="actions"><a class="btn" href="{% url 'accounts:replace' %}">Set up an authenticator</a></div>
     {% endif %}
-    </div>
   </section>
 
-  <section class="ab-panel">
+  <section class="card">
     <h2>Password</h2>
-    <div class="ab-panel-body">
     {% if user.has_usable_password %}
-      <div class="ab-actions"><a class="ab-btn" href="{% url 'admin:password_change' %}">Change password</a></div>
+      <div class="actions"><a class="btn light" href="{% url 'accounts:password' %}">Change password</a></div>
     {% else %}
-      <p class="ab-quiet">This account has no password; it signs in with {{ sso_name }}.</p>
+      <p class="muted">This account has no password; it signs in with {{ sso_name }}.</p>
     {% endif %}
-    </div>
   </section>
 
   {% if sso or identities %}
-  <section class="ab-panel">
+  <section class="card">
     <h2>Single sign-on</h2>
-    <div class="ab-panel-body">
     {% for i in identities %}
-      <p><span class="ab-id">{{ i.subject }}</span> <span class="ab-quiet">at {{ i.issuer }}, linked {{ i.linked_at|date:"j F Y" }}{% if i.last_used %}, last used {{ i.last_used|ago }}{% endif %}</span></p>
+      <p><span class="id">{{ i.subject }}</span> <span class="muted">at {{ i.issuer }}, linked {{ i.linked_at|date:"j F Y" }}{% if i.last_used %}, last used {{ i.last_used|ago }}{% endif %}</span></p>
     {% empty %}
-      <p class="ab-quiet">Not linked. Signing in once with {{ sso_name }} links it to this account.</p>
+      <p class="muted">Not linked. Signing in once with {{ sso_name }} links it to this account.</p>
     {% endfor %}
-    </div>
   </section>
   {% endif %}
+</div>
 
-  <section class="ab-panel">
-    <h2>Recent sign-in activity</h2>
-    {% if history is None %}
-      <div class="ab-panel-body"><p class="errornote">The audit log cannot be read.</p></div>
-    {% elif history %}
-      <table>
-        <thead><tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">Detail</th><th scope="col">Address</th></tr></thead>
-        <tbody>
-        {% for e in history %}
-          <tr><td>{{ e.time|ago }}</td><td>{% if e.refused %}{{ e.what|badge:"red" }}{% else %}{{ e.what }}{% endif %}</td><td>{{ e.how }}</td><td class="ab-id">{{ e.ip }}</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
-    {% else %}
-      <div class="ab-panel-body"><p class="ab-quiet">No sign-in events yet.</p></div>
-    {% endif %}
-    <div class="ab-panel-body ab-quiet">This session signed in with {{ method|default:"an unknown method" }}. Refused attempts against your username show here too; if you see ones you did not make, tell an administrator.</div>
-  </section>
+<section class="card">
+  <h2>Recent sign-in activity</h2>
+  {% if history is None %}
+    <p class="form-errors">The audit log cannot be read.</p>
+  {% elif history %}
+    <div class="table-wrap">
+    <table class="stack-sm">
+      <thead><tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">Detail</th><th scope="col">Address</th></tr></thead>
+      <tbody>
+      {% for e in history %}
+        <tr><td data-label="When">{{ e.time|ago }}</td><td data-label="Event">{% if e.refused %}{{ e.what|badge:"red" }}{% else %}{{ e.what }}{% endif %}</td><td data-label="Detail">{{ e.how }}</td><td data-label="Address" class="id">{{ e.ip }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% else %}
+    <p class="muted">No sign-in events yet.</p>
+  {% endif %}
+  <p class="muted small">Refused attempts against your username show here too; if you see ones you did not make, tell an administrator.</p>
+</section>
 </div>
 {% endblock %}

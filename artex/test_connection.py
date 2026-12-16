@@ -183,15 +183,15 @@ class PageTests(FakeArtexTestCase):
         self.client.force_login(User.objects.create_superuser('ops', password='x' * 16))
 
     def url(self, name):
-        return reverse(f'admin:artex_connection_{name}')
+        return reverse(f'artex:{name}')
 
     def test_setup_through_the_page(self):
         self.fake.password = ''
-        html = self.client.get(self.url('changelist')).content.decode()
+        html = self.client.get(self.url('connection')).content.decode()
         self.assertIn('from the environment', html)
         r = self.client.post(self.url('address'), {'url': self.fake.url, 'password': ''})
-        self.assertRedirects(r, self.url('changelist'))
-        self.assertContains(self.client.get(self.url('changelist')), 'needs setting up')
+        self.assertRedirects(r, self.url('connection'))
+        self.assertContains(self.client.get(self.url('connection')), 'needs setting up')
         r = self.client.post(self.url('init'), {'setup_token': SETUP_TOKEN, 'password': ''}, follow=True)
         self.assertContains(r, 'ARTEX has its password')
         pw = self.fake.password
@@ -207,7 +207,7 @@ class PageTests(FakeArtexTestCase):
         connection.set_address(ACTOR, self.fake.url, self.fake.password)
         secret = self.tmp / 'artex-secret.json'
         secret.chmod(0o644)
-        r = self.client.get(self.url('changelist'))
+        r = self.client.get(self.url('connection'))
         self.assertContains(r, 'mode 600')
         self.assertContains(r, self.url('password'))
         self.assertEqual(self.client.get(self.url('address')).status_code, 200)
@@ -225,11 +225,11 @@ class PageTests(FakeArtexTestCase):
         u = User.objects.create_user('viewer', password='x' * 16, is_staff=True)
         u.user_permissions.add(Permission.objects.get(content_type__app_label='artex', codename='view_connection'))
         self.client.force_login(u)
-        r = self.client.get(self.url('changelist'))
+        r = self.client.get(self.url('connection'))
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(r, self.url('address'))
         for name in ('address', 'init', 'password'):
             self.assertEqual(self.client.get(self.url(name)).status_code, 403)
         self.assertEqual(self.client.post(self.url('versions'), {'action': 'allow'}).status_code, 403)
         u.user_permissions.clear()
-        self.assertEqual(self.client.get(self.url('changelist')).status_code, 403)
+        self.assertEqual(self.client.get(self.url('connection')).status_code, 403)

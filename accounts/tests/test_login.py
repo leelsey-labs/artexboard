@@ -21,7 +21,7 @@ class PasswordAndCodeTests(AccountTestCase):
         self.assertRedirects(r, reverse('accounts:verify'), fetch_redirect_response=False)
         self.assertFalse(self.signed_in())
         r = self.client.post(reverse('accounts:verify'), {'code': self.code(secret)})
-        self.assertRedirects(r, reverse('admin:index'), fetch_redirect_response=False)
+        self.assertRedirects(r, reverse('home'), fetch_redirect_response=False)
         self.assertTrue(self.signed_in())
         self.assertEqual(self.client.session[flow.METHOD], 'password+totp')
         login = self.audit('auth.login')
@@ -48,7 +48,7 @@ class PasswordAndCodeTests(AccountTestCase):
         code = self.code(secret)
         self.password_step()
         self.client.post(reverse('accounts:verify'), {'code': code})
-        self.client.post(reverse('admin:logout'))
+        self.client.post(reverse('accounts:logout'))
         self.password_step()
         r = self.client.post(reverse('accounts:verify'), {'code': code})
         self.assertContains(r, 'That code is not valid')
@@ -61,14 +61,14 @@ class PasswordAndCodeTests(AccountTestCase):
         r = self.client.post(reverse('accounts:verify'), {'code': 'ABCD EFGH JKMN PQRS'})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.client.session[flow.METHOD], 'password+recovery')
-        self.client.post(reverse('admin:logout'))
+        self.client.post(reverse('accounts:logout'))
         self.password_step()
         r = self.client.post(reverse('accounts:verify'), {'code': 'abcd-efgh-jkmn-pqrs'})
         self.assertContains(r, 'That code is not valid')
 
     def test_verify_without_a_password_step_goes_back_to_sign_in(self):
         r = self.client.get(reverse('accounts:verify'))
-        self.assertRedirects(r, reverse('admin:login'), fetch_redirect_response=False)
+        self.assertRedirects(r, reverse('accounts:login'), fetch_redirect_response=False)
 
     def test_pending_sign_in_lapses(self):
         secret = self.enrol()
@@ -77,18 +77,18 @@ class PasswordAndCodeTests(AccountTestCase):
         session[flow.PENDING]['at'] = time.time() - flow.PENDING_SECONDS - 1
         session.save()
         r = self.client.post(reverse('accounts:verify'), {'code': self.code(secret)})
-        self.assertRedirects(r, reverse('admin:login'), fetch_redirect_response=False)
+        self.assertRedirects(r, reverse('accounts:login'), fetch_redirect_response=False)
         self.assertFalse(self.signed_in())
 
     def test_next_must_stay_on_this_site(self):
         secret = self.enrol()
         self.password_step(next_url='https://evil.example/')
         r = self.client.post(reverse('accounts:verify'), {'code': self.code(secret)})
-        self.assertEqual(r['Location'], reverse('admin:index'))
-        self.client.post(reverse('admin:logout'))
-        self.password_step(next_url='/admin/runs/run/')
+        self.assertEqual(r['Location'], reverse('home'))
+        self.client.post(reverse('accounts:logout'))
+        self.password_step(next_url='/runs/')
         r = self.client.post(reverse('accounts:verify'), {'code': self.code(secret, 1)})
-        self.assertEqual(r['Location'], '/admin/runs/run/')
+        self.assertEqual(r['Location'], '/runs/')
 
     def test_no_second_factor_when_not_required(self):
         self.settings_override(REQUIRE_2FA=False)
@@ -107,7 +107,7 @@ class PasswordAndCodeTests(AccountTestCase):
 
     def test_password_sign_in_can_be_turned_off(self):
         self.settings_override(PASSWORD_LOGIN=False, OIDC_ISSUER='https://idp.example.test')
-        r = self.client.get(reverse('admin:login'))
+        r = self.client.get(reverse('accounts:login'))
         self.assertNotContains(r, 'name="password"')
         r = self.password_step()
         self.assertEqual(r.status_code, 403)
@@ -130,7 +130,7 @@ class LockoutTests(AccountTestCase):
     def test_other_addresses_are_limited_more_loosely(self):
         for _ in range(5):
             self.password_step(password='wrong', REMOTE_ADDR='192.0.2.1')
-        r = self.client.post(reverse('admin:login'), {'username': 'operator', 'password': PASSWORD},
+        r = self.client.post(reverse('accounts:login'), {'username': 'operator', 'password': PASSWORD},
                              REMOTE_ADDR='192.0.2.2')
         self.assertEqual(r.status_code, 302)
 
@@ -146,7 +146,7 @@ class LockoutTests(AccountTestCase):
     def test_unreadable_addresses_share_one_count(self):
         self.settings_override(BEHIND_PROXY=True)
         for i in range(20):
-            self.client.post(reverse('admin:login'), {'username': f'u{i}', 'password': 'x'},
+            self.client.post(reverse('accounts:login'), {'username': f'u{i}', 'password': 'x'},
                              HTTP_X_FORWARDED_FOR='unknown')
         r = self.password_step(HTTP_X_FORWARDED_FOR='unknown')
         self.assertContains(r, 'Too many failed attempts', status_code=429)
@@ -196,7 +196,7 @@ class EnrolmentTests(AccountTestCase):
                 old = TOTPDevice.objects.get(user=self.user).secret
                 self.assertRedirects(self.password_step(), reverse('accounts:verify'), fetch_redirect_response=False)
                 r = self.client.get(reverse('accounts:enrol'))
-                self.assertRedirects(r, reverse('admin:login'), fetch_redirect_response=False)
+                self.assertRedirects(r, reverse('accounts:login'), fetch_redirect_response=False)
                 self.assertNotIn('ab_enrol', self.client.session)
                 self.client.post(reverse('accounts:enrol'), {'code': self.code(totp.new_secret())})
                 self.assertFalse(self.signed_in())
@@ -206,10 +206,10 @@ class EnrolmentTests(AccountTestCase):
     def test_verify_is_closed_to_a_sign_in_sent_to_enrolment(self):
         self.password_step()
         self.assertRedirects(self.client.post(reverse('accounts:verify'), {'code': '123456'}),
-                             reverse('admin:login'), fetch_redirect_response=False)
+                             reverse('accounts:login'), fetch_redirect_response=False)
 
     def test_the_session_key_changes_after_the_password(self):
-        self.client.get(reverse('admin:login'))
+        self.client.get(reverse('accounts:login'))
         self.client.session.save()
         planted = self.client.cookies[settings.SESSION_COOKIE_NAME].value
         self.password_step()
@@ -234,14 +234,14 @@ class EnrolmentTests(AccountTestCase):
 class SessionTests(AccountTestCase):
     def test_sessions_without_a_second_factor_are_signed_out(self):
         self.client.force_login(self.user)
-        r = self.client.get(reverse('admin:index'))
+        r = self.client.get(reverse('home'))
         self.assertEqual(r.status_code, 302)
-        self.assertTrue(r['Location'].startswith(reverse('admin:login')))
+        self.assertTrue(r['Location'].startswith(reverse('accounts:login')))
         self.assertFalse(self.signed_in())
         self.assertEqual(self.audit('auth.logout')[-1]['actor'], 'operator')
 
     def test_admin_pages_carry_a_content_security_policy(self):
-        r = self.client.get(reverse('admin:login'))
+        r = self.client.get(reverse('accounts:login'))
         csp = r['Content-Security-Policy']
         self.assertIn("default-src 'none'", csp)
         self.assertIn("script-src 'self'", csp)

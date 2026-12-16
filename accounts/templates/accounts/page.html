@@ -1,11 +1,8 @@
 {# SPDX-FileCopyrightText: 2026 Leelsey #}
 {# SPDX-License-Identifier: MIT #}
-{% extends "admin/base_site.html" %}
-
-{% block breadcrumbs %}<ol class="breadcrumbs"><li><a href="{% url 'admin:index' %}">Home</a></li>
-<li><a href="{% url 'accounts:account' %}">Account security</a></li><li aria-current="page">{{ title }}</li></ol>{% endblock %}
-{% block content_title %}{% endblock %}
+{% extends "base.html" %}
 
 {% block content %}
-<div class="ab-card is-page">{% block card %}{% endblock %}</div>
+<div class="page-header"><div><h1>{{ title }}</h1><p class="subtitle"><a href="{% url 'accounts:account' %}">Account security</a></p></div></div>
+<section class="card form-page">{% block card %}{% endblock %}</section>
 {% endblock %}

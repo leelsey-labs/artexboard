@@ -1,0 +1,21 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{# The search box, then the other filters in a panel that opens while any is set. Needs `filters` and `clear_url`. #}
+<form method="get" class="card filters" role="search">
+  <div class="searchbar">
+    <label class="sr-only" for="{{ filters.q.id_for_label }}">{{ filters.q.label }}</label>
+    {{ filters.q }}
+    <button class="btn" type="submit">Search</button>
+    {% if filters.narrowed %}<a class="btn light" href="{{ clear_url }}">Clear</a>{% endif %}
+  </div>
+  {{ filters.q.errors }}
+  {% if filters.has_more %}
+  <details{% if filters.active_count or filters.errors %} open{% endif %}>
+    <summary>More filters{% if filters.active_count %} ({{ filters.active_count }}){% endif %}</summary>
+    <div class="form-grid">
+      {% for field in filters %}{% if field.name != 'q' %}{% include "partials/field.html" %}{% endif %}{% endfor %}
+    </div>
+    <div class="actions"><button class="btn" type="submit">Apply filters</button></div>
+  </details>
+  {% endif %}
+</form>

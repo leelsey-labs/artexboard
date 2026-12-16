@@ -3,13 +3,22 @@
 
 import hashlib
 
-from django.contrib.admin.views.decorators import staff_member_required
-from django.core.exceptions import PermissionDenied
+from django import forms
+from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.template.response import TemplateResponse
+from django.urls import reverse
 from django.views.decorators.http import require_GET
 
+from core.access import member, need
+from core.pages import Filters, paginate
+from runs.models import Run
+
 from .models import Report
+
+# Reports are records of runs: who may see runs may read them.
+VIEW = ('reports.view_report', 'runs.view_run')
 from .render import ReportError, report_dir
 
 CONTENT_TYPES = {
@@ -20,12 +29,52 @@ CONTENT_TYPES = {
 }
 
 
+class ReportFilters(Filters):
+    kind = forms.ChoiceField(required=False, choices=[('', 'Final or draft'), *Report.Kind.choices])
+    engagement = forms.ChoiceField(required=False)
+
+    def __init__(self, data=None):
+        super().__init__(data)
+        engagements = Run.objects.order_by('engagement').values_list('engagement', flat=True).distinct()
+        self.fields['engagement'].choices = [('', 'Any engagement'), *((e, e) for e in engagements)]
+
+
+def files(report):
+    """The files to offer, in reading order; the manifest is always there."""
+    return [n for n in ('report.html', 'report.md', 'report.json') if n in (report.files or {})] + ['manifest.json']
+
+
+@member
+def report_list(request):
+    need(request, *VIEW)
+    filters = ReportFilters(request.GET)
+    qs = Report.objects.select_related('run')
+    if q := filters.get('q'):
+        qs = qs.filter(Q(report_id__icontains=q) | Q(run__key__icontains=q))
+    if filters.get('kind'):
+        qs = qs.filter(kind=filters.get('kind'))
+    if filters.get('engagement'):
+        qs = qs.filter(run__engagement=filters.get('engagement'))
+    page = paginate(request, qs)
+    return TemplateResponse(request, 'reports/report_list.html', {
+        'title': 'Reports', 'filters': filters, 'clear_url': reverse('reports:list'), 'page': page,
+        'rows': [{'r': r, 'files': files(r)} for r in page]})
+
+
+@member
+def detail(request, pk):
+    need(request, *VIEW)
+    report = get_object_or_404(Report.objects.select_related('run', 'baseline'), pk=pk)
+    return TemplateResponse(request, 'reports/report_detail.html', {
+        'title': f'Report {report.report_id}', 'r': report, 'files': files(report),
+        'hashes': sorted((report.files or {}).items())})
+
+
 @require_GET
-@staff_member_required
+@member
 def download(request, pk, name):
     """One rendered file as an attachment. The path comes from the Report row; name only selects a known file."""
-    if not request.user.has_perm('runs.view_run'):
-        raise PermissionDenied
+    need(request, *VIEW)
     report = get_object_or_404(Report.objects.select_related('run'), pk=pk)
     if name not in CONTENT_TYPES or (name != 'manifest.json' and name not in report.files):
         raise Http404('No such report file.')

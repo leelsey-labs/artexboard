@@ -34,7 +34,7 @@ def safe_next(request, raw):
     if raw and url_has_allowed_host_and_scheme(raw, allowed_hosts={request.get_host()},
                                                 require_https=request.is_secure()):
         return raw
-    return reverse('admin:index')
+    return reverse('home')
 
 
 def device(user):

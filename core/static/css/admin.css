@@ -1,0 +1,61 @@
+/* SPDX-FileCopyrightText: 2025 Leelsey */
+/* SPDX-License-Identifier: MIT */
+
+/* Admin colours mapped to tokens.css; html[data-theme] outranks the admin's own, :root covers a page without script. */
+html[data-theme], :root {
+  --primary: light-dark(#374151, #1f2937);
+  --secondary: var(--topbar-bg);
+  --accent: #ffffff;
+  --primary-fg: #ffffff;
+
+  --body-fg: var(--ink);
+  --body-bg: var(--panel);
+  --body-quiet-color: var(--muted);
+  --body-medium-color: var(--muted-strong);
+  --body-loud-color: var(--ink);
+
+  --header-color: #e5e7eb;
+  --header-branding-color: #ffffff;
+  --header-bg: var(--topbar-bg);
+  --header-link-color: #ffffff;
+
+  --breadcrumbs-fg: #d1d5db;
+  --breadcrumbs-link-fg: #ffffff;
+  --breadcrumbs-bg: var(--topbar-hover);
+
+  --link-fg: var(--link);
+  --link-hover-color: var(--link-hover);
+  --link-selected-fg: var(--link-hover);
+
+  --hairline-color: var(--line);
+  --border-color: var(--line-2);
+
+  --error-fg: var(--danger-text);
+  --message-success-bg: var(--tint-green-bg);
+  --message-warning-bg: var(--tint-amber-bg);
+  --message-error-bg: var(--tint-red-bg);
+
+  --darkened-bg: var(--bg);
+  --selected-bg: var(--panel-2);
+  --selected-row: var(--row-hover);
+
+  /* White text on every button background, in both themes. */
+  --button-fg: #ffffff;
+  --button-bg: #4b5563;
+  --button-hover-bg: #374151;
+  --default-button-bg: #1d4ed8;
+  --default-button-hover-bg: #1e40af;
+  --close-button-bg: #6b7280;
+  --close-button-hover-bg: #4b5563;
+  --delete-button-bg: var(--danger);
+  --delete-button-hover-bg: var(--danger-hover);
+
+  --object-tools-fg: #ffffff;
+  --object-tools-bg: #6b7280;
+  --object-tools-hover-bg: #374151;
+
+  --font-family-primary: var(--font);
+}
+
+#site-name { font-weight: 700; font-size: 1.25rem; }
+#footer { padding: 16px 40px; color: var(--muted); font-size: 0.75rem; border-top: 1px solid var(--line); }

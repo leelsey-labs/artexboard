@@ -22,7 +22,7 @@ class LLMTestCase(FakeArtexTestCase):
         self.client.force_login(User.objects.create_superuser('ops', password='x' * 16))
 
     def url(self, name, *args):
-        return reverse(f'admin:llm_profile_{name}', args=args)
+        return reverse(f'llm:{name}', args=args)
 
     def entries(self, action):
         return [e for e in map(json.loads, self.audit_text().splitlines()) if e['action'] == action]
@@ -39,7 +39,7 @@ class PageTests(LLMTestCase):
         spare = self.llm.add_profile(name='gpt-spare', format='openai', model='gpt-5', priority=5)
         self.llm.trip(spare, 'HTTP 529 overloaded')
         self.llm.enabled = True
-        html = self.client.get(self.url('changelist')).content.decode()
+        html = self.client.get(self.url('list')).content.decode()
         self.assertIn('claude-main', html)
         self.assertIn('…cdef', html)
         self.assertNotIn(KEY, html)
@@ -51,15 +51,15 @@ class PageTests(LLMTestCase):
 
     def test_unreachable_artex_is_reported(self):
         self.fake.overrides['GET /api/llm/profiles'] = lambda r: (503, {'error': 'down'})
-        r = self.client.get(self.url('changelist'))
+        r = self.client.get(self.url('list'))
         self.assertContains(r, 'Could not read the LLM settings from ARTEX')
 
     def test_permissions(self):
         pid = self.llm.add_profile(name='a', model='m')
         self.user()
-        self.assertEqual(self.client.get(self.url('changelist')).status_code, 403)
+        self.assertEqual(self.client.get(self.url('list')).status_code, 403)
         self.user('view_profile')
-        r = self.client.get(self.url('changelist'))
+        r = self.client.get(self.url('list'))
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(r, self.url('change', pid))
         for url in (self.url('add'), self.url('change', pid), self.url('delete', pid)):
@@ -81,7 +81,7 @@ class PageTests(LLMTestCase):
 class ChangeTests(LLMTestCase):
     def test_add_passes_the_key_through_and_keeps_no_copy(self):
         r = self.client.post(self.url('add'), {**FORM, 'api_key': KEY})
-        self.assertRedirects(r, self.url('changelist'), fetch_redirect_response=False)
+        self.assertRedirects(r, self.url('list'), fetch_redirect_response=False)
         self.assertEqual(self.llm.keys(), {'claude-main': KEY})
         [attempt, ok] = self.entries('llm.profile.save')
         self.assertEqual(attempt['detail']['key'], 'replaced')
@@ -151,7 +151,7 @@ class ChangeTests(LLMTestCase):
         r = self.client.post(self.url('action', b, 'test'), follow=True)
         self.assertContains(r, 'failed: HTTP 401: invalid x-api-key')
         self.client.post(self.url('action', b, 'reset'))
-        self.assertEqual(self.client.get(self.url('changelist')).content.decode().count('Clear failures'), 0)
+        self.assertEqual(self.client.get(self.url('list')).content.decode().count('Clear failures'), 0)
         self.client.post(self.url('pool'), {'enabled': 'on'})
         self.assertEqual((self.llm.enabled, self.llm.bind_fallback), (True, False))
         self.assertEqual([e['phase'] for e in self.entries('llm.profile.test')], ['attempt', 'ok', 'attempt',

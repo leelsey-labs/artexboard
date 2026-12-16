@@ -52,7 +52,7 @@ class AccountTestCase(TestCase):
         data = {'username': username, 'password': password}
         if next_url:
             data['next'] = next_url
-        return self.client.post(reverse('admin:login'), data, **meta)
+        return self.client.post(reverse('accounts:login'), data, **meta)
 
     def signed_in(self):
         return '_auth_user_id' in self.client.session

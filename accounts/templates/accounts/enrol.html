@@ -3,22 +3,22 @@
 {% extends signed_in|yesno:"accounts/page.html,accounts/base.html" %}
 
 {% block card %}
-<h1>{{ title }}</h1>
-<p class="ab-lede">{% if signed_in %}The new app replaces any authenticator you set up before, and you get new recovery codes.{% elif required %}artexboard needs an authenticator app for <strong>{{ username }}</strong> before you can sign in.{% else %}Use an authenticator app on your phone as a second step after your password.{% endif %}</p>
-{% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
-{% if form.non_field_errors %}<p class="errornote" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+{% if not signed_in %}<h1>{{ title }}</h1>{% endif %}
+<p class="lede">{% if signed_in %}The new app replaces any authenticator you set up before, and you get new recovery codes.{% elif required %}artexboard needs an authenticator app for <strong>{{ username }}</strong> before you can sign in.{% else %}Use an authenticator app on your phone as a second step after your password.{% endif %}</p>
+{% if error %}<p class="form-errors" role="alert">{{ error }}</p>{% endif %}
+{% if form.non_field_errors %}<p class="form-errors" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
 <form method="post" novalidate>{% csrf_token %}
-<ol class="ab-steps">
+<ol class="steps">
   <li><p><strong>Scan this code</strong> with an authenticator app.</p>
-    {{ qr }}
-    <p class="ab-quiet">Cannot scan it? Enter this key in the app instead:</p>
-    <p class="ab-secret">{{ secret }}</p></li>
-  <li><div class="form-row">{{ form.code.errors }}<label for="{{ form.code.id_for_label }}"><strong>Enter the six-digit code</strong> the app now shows</label>{{ form.code }}</div></li>
+    <div class="qr">{{ qr }}</div>
+    <p class="muted small">Cannot scan it? Enter this key in the app instead:</p>
+    <p><code class="secret">{{ secret }}</code></p></li>
+  <li>{% include "partials/field.html" with field=form.code %}</li>
   {% if form.current_password or form.current_code %}
-  <li>{% for field in form %}{% if field.name != 'code' %}<div class="form-row">{{ field.errors }}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endif %}{% endfor %}</li>
+  <li class="stack">{% for field in form %}{% if field.name != 'code' %}{% include "partials/field.html" %}{% endif %}{% endfor %}</li>
   {% endif %}
 </ol>
-<button type="submit" class="ab-btn ab-wide is-primary">Turn on two-step verification</button>
+<button type="submit" class="btn wide">Turn on two-step verification</button>
 </form>
-{% if not signed_in %}<p class="ab-card-link"><a href="{% url 'admin:login' %}">Cancel</a></p>{% endif %}
+{% if not signed_in %}<p class="card-link"><a href="{% url 'accounts:login' %}">Cancel</a></p>{% endif %}
 {% endblock %}

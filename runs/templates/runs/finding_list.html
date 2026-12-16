@@ -1,0 +1,35 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Findings</h1><p class="subtitle">Everything ARTEX reported, with the triage a person added.</p></div>
+  <div class="actions"><a class="btn light" href="{% url 'search:search' %}">Search past findings</a></div>
+</div>
+{% include "partials/filters.html" %}
+<section class="card">
+  <div class="table-wrap">
+  <table class="stack-sm">
+    <thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Run</th><th scope="col">Verification</th><th scope="col">Evidence</th><th scope="col">CVSS</th><th scope="col">Classes</th></tr></thead>
+    <tbody>
+    {% for x in rows %}
+    <tr data-href="{% url 'runs:finding' x.f.pk %}">
+      <td data-label="Severity">{{ x.sev|severity }}</td>
+      <td data-label="Finding"><a href="{% url 'runs:finding' x.f.pk %}">{{ x.name }}</a>{% if x.f.exclude %} {{ "excluded"|badge:"quiet" }}{% endif %}</td>
+      <td data-label="Run"><a class="id" href="{% url 'runs:detail' x.f.run.pk %}">{{ x.f.run.key }}</a><div class="muted small">{{ x.f.run.engagement }}</div></td>
+      <td data-label="Verification">{{ x.verification|verification }}</td>
+      <td data-label="Evidence">{{ x.evidence|evidence }}</td>
+      <td data-label="CVSS" class="num">{{ x.f.cvss_score|default_if_none:"–" }}</td>
+      <td data-label="Classes">{{ x.classes|default:"–" }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="7" class="empty">{% if filters.narrowed %}No findings match these filters.{% else %}No findings yet. They arrive with each sync while a task runs.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% include "partials/pagination.html" %}
+</section>
+{% endblock %}

@@ -1,44 +1,44 @@
 {# SPDX-FileCopyrightText: 2026 Leelsey #}
 {# SPDX-License-Identifier: MIT #}
-{% extends "admin/base_site.html" %}
+{% extends "base.html" %}
 {% load ui %}
 
-{% block breadcrumbs %}<ol class="breadcrumbs"><li><a href="{% url 'admin:index' %}">Home</a></li>
-<li aria-current="page">Search findings</li></ol>{% endblock %}
-
 {% block content %}
-<div id="content-main" class="ab-search">
-<p class="ab-note">Searches the findings of one engagement, by meaning and by words. The text comes from data a tested target controlled, so treat it as untrusted.</p>
-<form method="get" class="ab-form">
-{% for field in form %}
-  <div class="form-row{% if field.field.widget.input_type == 'checkbox' %} ab-check{% endif %}">{{ field.errors }}{% if field.field.widget.input_type == 'checkbox' %}{{ field }} {{ field.label_tag }}{% else %}{{ field.label_tag }}{{ field }}{% endif %}{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}</div>
-{% endfor %}
-<div class="ab-actions is-foot"><button type="submit" class="ab-btn is-primary">Search</button></div>
-</form>
+<div class="page-header">
+  <div><h1>Search findings</h1><p class="subtitle">Searches the findings of one engagement, by meaning and by words. The text comes from data a tested target controlled, so treat it as untrusted.</p></div>
+</div>
+<section class="card">
+  <form method="get" novalidate>
+    {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="form-grid">{% for field in form %}{% include "partials/field.html" %}{% endfor %}</div>
+    <div class="form-actions"><button type="submit" class="btn">Search</button></div>
+  </form>
+</section>
 {% if hits is not None %}
 {% if envelope %}
-<section class="ab-panel"><h2>Model context</h2><div class="ab-panel-body"><pre class="ab-text">{{ envelope }}</pre></div></section>
+<section class="card"><h2>Model context</h2><pre class="text">{{ envelope }}</pre></section>
 {% else %}
-<section class="ab-panel">
-<h2>{{ hits|length }} match{{ hits|length|pluralize:"es" }}</h2>
-<table>
-<thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Verification</th><th scope="col">Matched in</th><th scope="col">Score</th></tr></thead>
-<tbody>
-{% for h in hits %}
-<tr>
-  <td>{{ h.severity|severity }}</td>
-  <td>{{ h.name|truncatechars:120 }} <span class="ab-quiet">#{{ h.finding_id }}, revision {{ h.rev }}, run</span> <span class="ab-id">{{ h.run_key }}</span><div class="ab-quiet">{{ h.text|truncatechars:240 }}</div></td>
-  <td>{{ h.verification|verification }}</td>
-  <td>{{ h.source }}{% if h.title %}: {{ h.title|truncatechars:80 }}{% endif %}</td>
-  <td class="ab-num">{{ h.score|floatformat:2 }}</td>
-</tr>
-{% empty %}
-<tr><td colspan="5" class="ab-quiet">No matches. Try fewer words, or check the engagement name.</td></tr>
-{% endfor %}
-</tbody>
-</table>
+<section class="card">
+  <h2>{{ hits|length }} match{{ hits|length|pluralize:"es" }}</h2>
+  <div class="table-wrap">
+  <table class="stack-sm">
+    <thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Verification</th><th scope="col">Matched in</th><th scope="col">Score</th></tr></thead>
+    <tbody>
+    {% for h in hits %}
+    <tr>
+      <td data-label="Severity">{{ h.severity|severity }}</td>
+      <td data-label="Finding">{{ h.name|truncatechars:120 }} <span class="muted">#{{ h.finding_id }}, revision {{ h.rev }}, run</span> <span class="id">{{ h.run_key }}</span><div class="muted small">{{ h.text|truncatechars:240 }}</div></td>
+      <td data-label="Verification">{{ h.verification|verification }}</td>
+      <td data-label="Matched in">{{ h.source }}{% if h.title %}: {{ h.title|truncatechars:80 }}{% endif %}</td>
+      <td data-label="Score" class="num">{{ h.score|floatformat:2 }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="empty">No matches. Try fewer words, or check the engagement name.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
 </section>
 {% endif %}
 {% endif %}
-</div>
 {% endblock %}

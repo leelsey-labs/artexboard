@@ -1,7 +1,22 @@
 {# SPDX-FileCopyrightText: 2026 Leelsey #}
 {# SPDX-License-Identifier: MIT #}
-{% extends "admin/base_site.html" %}
+{% extends "admin/base.html" %}
 {% load static %}
 
-{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'artexboard/admin.css' %}">{% endblock %}
-{% block userlinks %}<a href="{% url 'accounts:account' %}">Account security</a> / {{ block.super }}{% endblock %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title }}{% endblock %}
+
+{# The board's theme replaces the admin's own script, so both share one setting. #}
+{% block dark-mode-vars %}
+  <link rel="stylesheet" href="{% static 'admin/css/dark_mode.css' %}">
+  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'css/admin.css' %}">
+  <script src="{% static 'js/theme.js' %}"></script>
+{% endblock %}
+
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}">{{ site_header }}</a></div>
+{% endblock %}
+
+{% block nav-global %}{% endblock %}
+
+{% block footer %}<div id="footer">© {{ copyright_year }} Leelsey. All rights reserved.</div>{% endblock %}

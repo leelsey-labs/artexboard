@@ -39,7 +39,7 @@ class SingleSignOnTests(AccountTestCase):
         return self.client.get(reverse('accounts:sso_callback'), {'code': 'code-1', 'state': state or q['state']})
 
     def test_login_page_offers_it(self):
-        self.assertContains(self.client.get(reverse('admin:login')), 'Continue with Example ID')
+        self.assertContains(self.client.get(reverse('accounts:login')), 'Continue with Example ID')
 
     def test_first_sign_in_links_by_verified_email_then_asks_for_the_code(self):
         secret = self.enrol()
@@ -75,7 +75,7 @@ class SingleSignOnTests(AccountTestCase):
         self.enrol()
         self.sign_in(amr=['pwd'])
         r = self.client.get(reverse('accounts:enrol'))
-        self.assertRedirects(r, reverse('admin:login'), fetch_redirect_response=False)
+        self.assertRedirects(r, reverse('accounts:login'), fetch_redirect_response=False)
         self.assertFalse(self.signed_in())
 
     def test_an_account_linked_at_the_provider_is_not_linked_again(self):

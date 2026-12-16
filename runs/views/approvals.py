@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: 2026 Leelsey
+# SPDX-License-Identifier: MIT
+
+"""Tool calls ARTEX holds for a human. Allowing pins the SHA-256 of the input shown; an input too long to review on
+the page can only be denied here."""
+
+import json
+
+from django.contrib import messages
+from django.shortcuts import redirect
+from django.template.response import TemplateResponse
+
+from core.access import member
+from core.text import clean, line
+
+from .. import services
+from ..forms import DecideForm
+from ..models import Run
+from .common import FAILURES, actor, fail, need
+
+MAX_APPROVAL_INPUT = 64 << 10
+
+
+def input_text(approval):
+    return json.dumps(approval.get('tool_input'), ensure_ascii=False, indent=2)
+
+
+def _decide(request):
+    need(request, 'decide_approval')
+    form = DecideForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'That decision was incomplete; nothing was sent.')
+        return
+    d = form.cleaned_data
+    try:
+        if d['decision'] == 'allow':
+            p = next((x for x in services.list_approvals() if x.get('id') == d['approval_id']), None)
+            if p is not None and len(input_text(p)) > MAX_APPROVAL_INPUT:
+                raise services.ServiceError('this input is too long to review here; deny it or decide it in ARTEX')
+        services.decide(actor(request), d['approval_id'], d['decision'], expected_sha256=d['input_sha256'])
+        verb = 'Allowed' if d['decision'] == 'allow' else 'Denied'
+        messages.success(request, f'{verb} tool call {d["approval_id"]}.')
+    except FAILURES as exc:
+        fail(request, exc)
+
+
+@member
+def approvals(request):
+    need(request, 'view_run')
+    if request.method == 'POST':
+        _decide(request)
+        return redirect('runs:approvals')
+    error = ''
+    try:
+        raw = services.list_approvals()
+    except FAILURES as exc:
+        error, raw = line(str(exc), 300), []
+    task_ids = {str(p.get('task_id') or '') for p in raw}
+    runs = {r.task_id: r for r in Run.objects.filter(task_id__in=task_ids).order_by('created_at')}
+    pending = []
+    for p in raw:
+        text = input_text(p)
+        risk = p.get('risk') if isinstance(p.get('risk'), dict) else {}
+        reasons = risk.get('reasons') if isinstance(risk.get('reasons'), list) else []
+        pending.append({
+            'id': p.get('id'), 'task_id': line(str(p.get('task_id') or ''), 20),
+            'run': runs.get(str(p.get('task_id') or '')),
+            'agent': line(p.get('agent_name') or '', 60), 'tool': line(p.get('tool_name') or '', 60),
+            'risk': line(str(risk.get('level') or ''), 16),
+            'score': risk.get('score') if isinstance(risk.get('score'), int) else None,
+            'reasons': [line(str(x), 60) for x in reasons[:8]],
+            'created': p.get('created_at') or '', 'input': clean(text[:MAX_APPROVAL_INPUT]),
+            'reviewable': len(text) <= MAX_APPROVAL_INPUT, 'sha': services.tool_input_sha256(p),
+        })
+    return TemplateResponse(request, 'runs/approvals.html', {
+        'pending': pending, 'error': error, 'title': 'Approvals', 'can_decide': request.user.has_perm('runs.decide_approval')})
