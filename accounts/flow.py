@@ -17,7 +17,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from audit.log import OutcomeNotLogged
 
 from . import audit
-from .models import RecoveryCode, TOTPDevice
+from .models import ExternalIdentity, RecoveryCode, TOTPDevice
 from .throttle import client_ip
 from .totp import match, recovery_digest
 
@@ -50,12 +50,15 @@ def second_step(user):
     return ''
 
 
-def hold(request, user, method, next_url, step):
+def hold(request, user, method, next_url, step, link=None):
     """Remember a passed first factor and the one step allowed next. The session key changes here, so a key
-    planted in the browser beforehand does not carry the pending sign-in."""
+    planted in the browser beforehand does not carry the pending sign-in. A single sign-on identity to bind waits
+    here too, until the last step passes."""
     request.session.cycle_key()
     request.session[PENDING] = {'uid': user.pk, 'method': method, 'at': time.time(), 'next': next_url,
                                 'step': step, 'hash': user.get_session_auth_hash()}
+    if link:
+        request.session[PENDING]['link'] = link
 
 
 def pending(request, step):
@@ -75,9 +78,35 @@ def pending(request, step):
     return user, p
 
 
-def complete(request, user, method):
-    """Sign in and record it. Raises AuditError, leaving nobody signed in, when the sign-in or its outcome
-    cannot be recorded."""
+class LinkRefused(Exception):
+    pass
+
+
+def bind(user, link):
+    """Bind a single sign-on identity to user, audited. Raises LinkRefused when either side was bound meanwhile."""
+    issuer, subject = link['issuer'], link['subject']
+    name = user.get_username()
+
+    def create():
+        # IMMEDIATE transactions take the write lock first, so two sign-ins cannot both pass the check.
+        with transaction.atomic():
+            if (ExternalIdentity.objects.filter(issuer=issuer, subject=subject).exists()
+                    or user.identities.filter(issuer=issuer).exists()):
+                raise LinkRefused('this account or identity was linked at this provider meanwhile; sign in again')
+            ExternalIdentity.objects.create(user=user, issuer=issuer, subject=subject, last_used=timezone.now())
+
+    audit.done(name, 'auth.sso.link', name, {'issuer': issuer, 'subject': subject}, create)
+
+
+def complete(request, user, method, link=None):
+    """Sign in and record it, first binding the single sign-on identity this sign-in started with, if any.
+    Raises AuditError, leaving nobody signed in, when the sign-in or its outcome cannot be recorded, and
+    LinkRefused when the identity can no longer be bound."""
+    p = request.session.get(PENDING)
+    if link is None and isinstance(p, dict) and p.get('uid') == user.pk:
+        link = p.get('link')
+    if link:
+        bind(user, link)
     name = user.get_username()
     try:
         audit.done(name, 'auth.login', name, {'method': method, 'ip': client_ip(request)},

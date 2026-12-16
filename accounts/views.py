@@ -41,13 +41,13 @@ def login_page(request, form=None, next_url='', error='', status=200):
     }, status=status)
 
 
-def proceed(request, user, method, next_url):
+def proceed(request, user, method, next_url, link=None):
     """After the first factor: on to the second step, or signed in when none is needed."""
     step = flow.second_step(user)
     if step:
-        flow.hold(request, user, method, next_url, step)
+        flow.hold(request, user, method, next_url, step, link)
         return redirect(step)
-    flow.complete(request, user, method)
+    flow.complete(request, user, method, link)
     return HttpResponseRedirect(next_url)
 
 
@@ -111,6 +111,8 @@ def verify_view(request):
                 return HttpResponseRedirect(pending['next'])
             except AuditError as exc:
                 error = audit.unavailable(exc)
+            except flow.LinkRefused as exc:
+                error = f'Single sign-on failed: {exc}.'
         else:
             throttle.record(Kind.CODE, name, ip)
             audit.refused(name, 'auth.code', name, {'ip': ip, 'reason': 'wrong code'})
@@ -196,6 +198,8 @@ def enrol_view(request):
                                                              'next': next_url, 'signed_in': signed_in})
             except AuditError as exc:
                 error = audit.unavailable(exc)
+            except flow.LinkRefused as exc:
+                error = f'Single sign-on failed: {exc}.'
     return page(request, 'accounts/enrol.html', {
         'title': 'Replace your authenticator' if signed_in and flow.device(user) else 'Set up two-step verification',
         'form': form, 'error': error, 'username': user.get_username(), 'signed_in': signed_in,
@@ -258,17 +262,16 @@ def sso_callback(request):
         audit.refused(audit.ANONYMOUS, 'auth.login', '', {'method': 'sso', 'ip': ip, 'reason': str(exc)})
         return login_page(request, error=f'Single sign-on failed: {exc}.', status=403)
     next_url = flow.safe_next(request, next_url)
-    name = user.get_username()
+    # A new identity is bound only once the last step passes, so failing the code binds nothing.
+    link = {'issuer': settings.OIDC_ISSUER, 'subject': claims['sub']} if identity is None else None
     try:
-        if identity is None:
-            audit.done(name, 'auth.sso.link', name, {'issuer': settings.OIDC_ISSUER, 'subject': claims['sub']},
-                       lambda: ExternalIdentity.objects.create(user=user, issuer=settings.OIDC_ISSUER,
-                                                               subject=claims['sub'], last_used=timezone.now()))
-        else:
+        if identity is not None:
             ExternalIdentity.objects.filter(pk=identity.pk).update(last_used=timezone.now())
         if oidc.has_mfa(claims):
-            flow.complete(request, user, 'sso+mfa')
+            flow.complete(request, user, 'sso+mfa', link)
             return HttpResponseRedirect(next_url)
-        return proceed(request, user, 'sso', next_url)
+        return proceed(request, user, 'sso', next_url, link)
     except AuditError as exc:
         return login_page(request, next_url=next_url, error=audit.unavailable(exc), status=503)
+    except flow.LinkRefused as exc:
+        return login_page(request, next_url=next_url, error=f'Single sign-on failed: {exc}.', status=403)

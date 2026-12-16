@@ -46,14 +46,31 @@ class SingleSignOnTests(AccountTestCase):
         r = self.sign_in()
         self.assertRedirects(r, reverse('accounts:verify'), fetch_redirect_response=False)
         self.assertFalse(self.signed_in())
-        identity = ExternalIdentity.objects.get()
-        self.assertEqual((identity.user, identity.subject, identity.issuer), (self.user, 'user-123', self.idp.issuer))
+        self.assertFalse(ExternalIdentity.objects.exists(), 'bound before the second step passed')
         self.client.post(reverse('accounts:verify'), {'code': self.code(secret)})
         self.assertEqual(self.client.session[flow.METHOD], 'sso+totp')
+        identity = ExternalIdentity.objects.get()
+        self.assertEqual((identity.user, identity.subject, identity.issuer), (self.user, 'user-123', self.idp.issuer))
         self.assertEqual(self.audit('auth.sso.link')[-1]['phase'], 'ok')
         request = self.idp.token_requests[-1]
         self.assertTrue(request['auth'].startswith('Basic '))
         self.assertNotIn('client_secret', request['form'])
+
+    def test_a_failed_code_binds_nothing(self):
+        self.enrol()
+        self.sign_in(sub='attacker')
+        self.client.post(reverse('accounts:verify'), {'code': '000000'})
+        self.assertFalse(self.signed_in())
+        self.assertFalse(ExternalIdentity.objects.exists())
+
+    def test_an_identity_bound_meanwhile_is_refused_at_the_last_step(self):
+        secret = self.enrol()
+        self.sign_in()
+        ExternalIdentity.objects.create(user=self.user, issuer=self.idp.issuer, subject='someone-else')
+        r = self.client.post(reverse('accounts:verify'), {'code': self.code(secret)})
+        self.assertContains(r, 'linked at this provider meanwhile')
+        self.assertFalse(self.signed_in())
+        self.assertEqual(list(ExternalIdentity.objects.values_list('subject', flat=True)), ['someone-else'])
 
     def test_provider_mfa_counts_as_the_second_step(self):
         r = self.sign_in(amr=['pwd', 'mfa'])
