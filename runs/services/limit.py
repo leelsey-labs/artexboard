@@ -9,7 +9,8 @@ import datetime as dt
 
 from django.utils import timezone
 
-from artex.client import is_terminal
+from artex.client import VersionNotAllowed, definite, is_terminal
+from audit.log import AuditError, OutcomeNotLogged
 
 from ..models import Run
 
@@ -91,8 +92,26 @@ def enforce(w, run, now):
         # Paused in ARTEX since the last sync: its clock stops now, and there is nothing to pause.
         Run.objects.filter(pk=run.pk, paused_since=None).update(paused_since=now)
         return False
-    w.log.do('task.pause', run.task_id, {'reason': 'board time limit', 'limit_seconds': limit_seconds(run)},
-             lambda: w.client.control(run.task_id, 'pause'))
-    Run.objects.filter(pk=run.pk, paused_since=None).update(paused_since=now)
+    # Marked first: a pause whose outcome is unknown may have taken effect, and must not be sent again after an
+    # operator resumes the task. Only a pause that certainly did not happen is unmarked.
     Run.objects.filter(pk=run.pk).update(limit_paused_at=now)
+    try:
+        w.log.do('task.pause', run.task_id, {'reason': 'board time limit', 'limit_seconds': limit_seconds(run)},
+                 lambda: w.client.control(run.task_id, 'pause'))
+    except Exception as exc:
+        if not_sent(exc):
+            Run.objects.filter(pk=run.pk).update(limit_paused_at=None)
+            raise
+        Run.objects.filter(pk=run.pk, paused_since=None).update(paused_since=now)
+        if isinstance(exc, OutcomeNotLogged):
+            return True
+        raise
+    Run.objects.filter(pk=run.pk, paused_since=None).update(paused_since=now)
     return True
+
+
+def not_sent(exc):
+    """Whether a failed control call certainly left the task as it was."""
+    if isinstance(exc, AuditError):
+        return not isinstance(exc, OutcomeNotLogged)  # the attempt was not recorded, so nothing was sent
+    return isinstance(exc, VersionNotAllowed) or definite(exc)

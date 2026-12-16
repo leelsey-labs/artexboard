@@ -3,10 +3,12 @@
 
 import datetime as dt
 import io
+from unittest import mock
 
 from django.test import SimpleTestCase
 from django.utils import timezone
 
+from artex.client import APIError
 from runs.models import Run
 from runs.overview import queue
 from runs.services import ServiceError, extend, pause, resume, sync, writer
@@ -71,6 +73,20 @@ class LimitTests(FakeArtexTestCase):
         self.assertFalse(enforce(w, r, self.now + dt.timedelta(hours=1)))
         self.assertEqual(self.posts(CONTROL), 1)
         self.assertIn('board time limit', self.audit_text())
+
+    def test_a_pause_that_may_have_happened_is_not_sent_again(self):
+        w = writer(ACTOR)
+        for status, marked in ((400, False), (504, True)):
+            with self.subTest(status=status):
+                Run.objects.all().delete()
+                self.fake.set_task(status='running', paused=False)
+                r = self.limited()
+                with mock.patch.object(w.client, 'control', side_effect=APIError('POST', CONTROL, status, 'x')), \
+                        self.assertRaises(APIError):
+                    enforce(w, r, self.now)
+                r.refresh_from_db()
+                self.assertEqual(r.limit_paused_at is not None, marked)
+                self.assertEqual(enforce(w, r, self.now), not marked)
 
     def test_already_paused_or_finished_task_is_left_alone(self):
         w = writer(ACTOR)
