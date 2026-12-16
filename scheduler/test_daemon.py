@@ -158,3 +158,24 @@ class DaemonLoopTests(DaemonTestCase):
             d.run(stop=lambda: len(calls) >= 2)
         self.assertEqual(len(calls), 2)
         self.assertIn('loop failed, retrying next tick: OperationalError: database is locked', self.out.getvalue())
+
+    def test_one_run_failing_skips_neither_the_others_nor_the_tick(self):
+        first, second = self.start(), self.start()
+        real = sync
+
+        later, clock = NOW + dt.timedelta(seconds=40), [NOW]
+
+        def flaky(key, **kw):
+            clock[0] = later  # a slow tick
+            if key == first.key:
+                raise OperationalError('database is locked')
+            return real(key, **kw)
+        d = Daemon(actor=ACTOR, tick=1, sync_every=1, grace=60, out=self.out, now=lambda: clock[0])
+        with mock.patch('scheduler.daemon.sync', side_effect=flaky), \
+                mock.patch('scheduler.daemon.Daemon._enforce_limits', side_effect=RuntimeError('boom')):
+            d.once()
+        second.refresh_from_db()
+        self.assertTrue(second.live.get('synced_at'))
+        self.assertIn(f'run {first.key}: sync: database is locked', self.out.getvalue())
+        self.assertIn('time limits failed, retrying next tick: RuntimeError: boom', self.out.getvalue())
+        self.assertEqual(metrics.daemon_state()['last_tick'], later.timestamp())

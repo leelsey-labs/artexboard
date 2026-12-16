@@ -8,7 +8,7 @@ import datetime as dt
 import smtplib
 import time
 
-from django.db import connections
+from django.db import DatabaseError, connections
 from django.utils import timezone
 
 from artex.client import ArtexError, is_terminal
@@ -27,6 +27,7 @@ from .schedule import due, run_key
 _TERMINAL = (Run.State.SUBMIT_FAILED, Run.State.INGESTED, Run.State.REPORTED)
 _ENDED = (*_TERMINAL, Run.State.FINISHED)  # its ARTEX task has ended, even if its ingest has not
 _FAILURES = (ArtexError, AuditError, ServiceError, OSError, ValueError)
+_ITEM_FAILURES = (*_FAILURES, DatabaseError)  # a locked database or a clash fails one item, not the rest
 
 
 class Daemon:
@@ -60,12 +61,18 @@ class Daemon:
             return
         w = self._gate()
         if w is not None:
-            self._fire_schedules(w, now)
-            self._resume_scheduled(w, now)
-        self._sync_runs(now)
-        self._enforce_limits(w, now)
-        metrics.record_tick(w is not None, now, self._gate_error)
+            self._step('schedules', self._fire_schedules, w, now)
+            self._step('resuming submissions', self._resume_scheduled, w, now)
+        self._step('syncing', self._sync_runs, now)
+        self._step('time limits', self._enforce_limits, w, now)
+        metrics.record_tick(w is not None, self.now(), self._gate_error)
         self._notify(now)
+
+    def _step(self, name, fn, *args):
+        try:
+            fn(*args)
+        except Exception as exc:  # one failing step must not skip the others, the tick record or the emails
+            self._log(f'{name} failed, retrying next tick: {type(exc).__name__}: {exc}')
 
     def _connect(self):
         """The client for the connection in use, kept while it stays the same: it can change in the admin."""
@@ -112,7 +119,7 @@ class Daemon:
                     start_run(self.actor, s.profile, s.base_url, s.hosts, s.root_domain, s.engagement,
                               run_key=key, schedule=s, session=w)
                     self._log(f'schedule {s.slug} slot {stamp}: run {key} submitted')
-                except _FAILURES as exc:
+                except _ITEM_FAILURES as exc:
                     self._log(f'schedule {s.slug} slot {stamp}: run {key}: {exc}')
                     if not Run.objects.filter(key=key).exists():
                         code = 'failed'  # stopped before the run was recorded: nothing else would show it
@@ -129,7 +136,7 @@ class Daemon:
                 continue
             try:
                 submit(self.actor, r.key, session=w)
-            except _FAILURES as exc:
+            except _ITEM_FAILURES as exc:
                 self._log(f'run {r.key}: resume: {exc}')
 
     def _sync_runs(self, now):
@@ -146,7 +153,7 @@ class Daemon:
                 continue
             try:
                 res = sync(r.key, client=self.client, refresh=r in revived)
-            except _FAILURES as exc:
+            except _ITEM_FAILURES as exc:
                 metrics.sync_failed()
                 self._log(f'run {r.key}: sync: {exc}')
                 continue
@@ -196,7 +203,7 @@ class Daemon:
                 if enforce(w, r, now):
                     self._log(f'run {r.key} task {r.task_id}: paused, past the board time limit of '
                               f'{describe(limit_seconds(r))}')
-            except _FAILURES as exc:
+            except _ITEM_FAILURES as exc:
                 self._log(f'run {r.key}: time limit: {exc}')
 
     def _notify(self, now):
