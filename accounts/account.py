@@ -85,14 +85,17 @@ def confirmed(request, form):
     """Validate a ConfirmForm under the same lockout as sign-in, so a stolen session cannot guess the password.
     Returns (ok, form, error); while locked out the form is swapped for an empty one, so nothing is checked."""
     name, ip = request.user.get_username(), throttle.client_ip(request)
-    wait = throttle.retry_after(Kind.PASSWORD, name, ip)
+    wait = throttle.claim(Kind.PASSWORD, name, ip)
     if wait:
+        audit.refused(name, 'auth.confirm', name, {'ip': ip, 'reason': 'locked out'})
         return False, ConfirmForm(request.user), throttle.locked_message(wait)
     if form.is_valid():
+        throttle.unclaim(Kind.PASSWORD, name, ip)
         return True, form, ''
     if form.non_field_errors():
-        throttle.record(Kind.PASSWORD, name, ip)
         audit.refused(name, 'auth.confirm', name, {'ip': ip, 'reason': 'wrong password or code'})
+    else:
+        throttle.unclaim(Kind.PASSWORD, name, ip)
     return False, form, ''
 
 
@@ -166,28 +169,31 @@ class PasswordChange(auth_views.PasswordChangeView):
     extra_context = {'title': 'Change your password'}
 
     def post(self, request, *args, **kwargs):
-        self.ip = throttle.client_ip(request)
-        wait = throttle.retry_after(Kind.PASSWORD, request.user.get_username(), self.ip)
+        self.ip, name = throttle.client_ip(request), request.user.get_username()
+        wait = throttle.claim(Kind.PASSWORD, name, self.ip)
         if wait:
+            audit.refused(name, 'auth.confirm', name, {'ip': self.ip, 'reason': 'locked out'})
             messages.error(request, throttle.locked_message(wait))
             return self.render_to_response(self.get_context_data(form=self.get_form_class()(user=request.user)))
         return super().post(request, *args, **kwargs)
 
     def form_invalid(self, form):
+        name = self.request.user.get_username()
         if form.has_error('old_password', 'password_incorrect'):
-            name = self.request.user.get_username()
-            throttle.record(Kind.PASSWORD, name, self.ip)
             audit.refused(name, 'auth.confirm', name, {'ip': self.ip, 'reason': 'wrong password'})
+        else:
+            throttle.unclaim(Kind.PASSWORD, name, self.ip)
         return super().form_invalid(form)
 
     def form_valid(self, form):
         name = self.request.user.get_username()
+        throttle.unclaim(Kind.PASSWORD, name, self.ip)
         try:
-            response = audit.done(name, 'auth.password.change', name, {'ip': throttle.client_ip(self.request)},
+            response = audit.done(name, 'auth.password.change', name, {'ip': self.ip},
                                   lambda: super(PasswordChange, self).form_valid(form))
         except AuditError as exc:
             form.add_error(None, audit.unavailable(exc))
-            return self.form_invalid(form)
+            return super().form_invalid(form)
         messages.success(self.request, 'Your password has been changed.')
         return response
 
@@ -214,11 +220,10 @@ class ResetRequest(EmailConfigured, auth_views.PasswordResetView):
 
     def form_valid(self, form):
         email, ip = form.cleaned_data['email'], throttle.client_ip(self.request)
-        wait = throttle.retry_after(Kind.RESET, email, ip)
+        wait = throttle.claim(Kind.RESET, email, ip)
         if wait:
             form.add_error(None, throttle.locked_message(wait, 'reset requests'))
             return self.form_invalid(form)
-        throttle.record(Kind.RESET, email, ip)
         audit.note(audit.ANONYMOUS, 'auth.password.reset_request', email, {'ip': ip})
         return super().form_valid(form)
 

@@ -67,12 +67,12 @@ def login_view(request, extra_context=None):
     if not form.is_valid():
         return login_page(request, form, next_url)
     username, ip = form.cleaned_data['username'], throttle.client_ip(request)
-    wait = throttle.retry_after(Kind.PASSWORD, username, ip)
+    wait = throttle.claim(Kind.PASSWORD, username, ip)
     if wait:
+        audit.refused(audit.ANONYMOUS, 'auth.login', username, {'method': 'password', 'ip': ip, 'reason': 'locked out'})
         return login_page(request, form, next_url, throttle.locked_message(wait), status=429)
     user = authenticate(request, username=username, password=form.cleaned_data['password'])
     if user is None or not user.is_staff:
-        throttle.record(Kind.PASSWORD, username, ip)
         locked = throttle.retry_after(Kind.PASSWORD, username, ip)
         audit.refused(audit.ANONYMOUS, 'auth.login', username,
                       {'method': 'password', 'ip': ip, 'reason': 'locked out' if locked else 'wrong credentials'})
@@ -100,9 +100,10 @@ def verify_view(request):
     error = ''
     if request.method == 'POST' and form.is_valid():
         name, ip = user.get_username(), throttle.client_ip(request)
-        wait = throttle.retry_after(Kind.CODE, name, ip)
+        wait = throttle.claim(Kind.CODE, name, ip)
         how = None if wait else flow.check_code(user, form.cleaned_data['code'])
         if wait:
+            audit.refused(name, 'auth.code', name, {'ip': ip, 'reason': 'locked out'})
             error = throttle.locked_message(wait)
         elif how:
             throttle.clear(Kind.CODE, name, ip)
@@ -114,7 +115,6 @@ def verify_view(request):
             except flow.LinkRefused as exc:
                 error = f'Single sign-on failed: {exc}.'
         else:
-            throttle.record(Kind.CODE, name, ip)
             audit.refused(name, 'auth.code', name, {'ip': ip, 'reason': 'wrong code'})
             error = 'That code is not valid. Codes change every 30 seconds; use the one the app shows now.'
         form = CodeForm()  # a refused code is not shown again

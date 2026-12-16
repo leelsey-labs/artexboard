@@ -3,12 +3,14 @@
 
 """Lockout after repeated failures, counted three ways within a window: one account from one address, one address
 across accounts, and one account across addresses (a distributed guess). Each limit is a bound on guessing, not on
-use: a correct answer clears only its own account-and-address count."""
+use: a correct answer clears only its own account-and-address count. An IPv6 address counts as its /64, the block one
+host is usually given."""
 
 import datetime as dt
 import ipaddress
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
 from .models import LoginFailure
@@ -34,8 +36,14 @@ def client_ip(request):
     return None
 
 
+def _block(ip):
+    if ip is not None and ipaddress.ip_address(ip).version == 6:
+        return str(ipaddress.ip_network(f'{ip}/64', strict=False).network_address)
+    return ip
+
+
 def _at(ip):
-    return {'ip__isnull': True} if ip is None else {'ip': ip}
+    return {'ip__isnull': True} if ip is None else {'ip': _block(ip)}
 
 
 def _window():
@@ -67,7 +75,24 @@ def retry_after(kind, username, ip, now=None):
 def record(kind, username, ip):
     now = timezone.now()
     LoginFailure.objects.filter(at__lt=now - _window()).delete()
-    LoginFailure.objects.create(kind=kind, username=_key(username), ip=ip, at=now)
+    LoginFailure.objects.create(kind=kind, username=_key(username), ip=_block(ip), at=now)
+
+
+def claim(kind, username, ip):
+    """Check the lockout and count this attempt as a failure in one write transaction, so attempts sent at once
+    cannot all pass the check. Returns the seconds to wait (nothing counted), or 0: then clear on a correct answer,
+    or unclaim when the answer was never checked."""
+    with transaction.atomic():
+        wait = retry_after(kind, username, ip)
+        if not wait:
+            record(kind, username, ip)
+    return wait
+
+
+def unclaim(kind, username, ip):
+    row = LoginFailure.objects.filter(kind=kind, username=_key(username), **_at(ip)).order_by('-at', '-pk').first()
+    if row is not None:
+        row.delete()
 
 
 def clear(kind, username, ip):

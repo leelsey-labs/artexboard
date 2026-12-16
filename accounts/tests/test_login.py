@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 import time
+from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -126,6 +127,30 @@ class LockoutTests(AccountTestCase):
         self.assertEqual(self.audit('auth.login')[-1]['detail']['reason'], 'locked out')
         LoginFailure.objects.all().delete()
         self.assertEqual(self.password_step().status_code, 302)
+
+    def test_an_attempt_is_counted_before_its_password_is_checked(self):
+        seen = []
+
+        def authenticate(request, **kw):
+            seen.append(LoginFailure.objects.count())  # what a concurrent attempt would see
+        with mock.patch('accounts.views.authenticate', side_effect=authenticate):
+            self.password_step()
+        self.assertEqual(seen, [1])
+
+    def test_attempts_while_locked_out_are_audited(self):
+        for _ in range(5):
+            self.password_step(password='wrong')
+        before = len(self.audit('auth.login'))
+        self.password_step()
+        self.assertEqual(len(self.audit('auth.login')), before + 1)
+        self.assertEqual(self.audit('auth.login')[-1]['detail']['reason'], 'locked out')
+
+    def test_an_ipv6_host_is_counted_by_its_block(self):
+        for i in range(5):
+            self.password_step(password='wrong', REMOTE_ADDR=f'2001:db8:1:2::{i + 1}')
+        self.assertContains(self.password_step(REMOTE_ADDR='2001:db8:1:2:ffff::9'), 'Too many failed attempts',
+                            status_code=429)
+        self.assertEqual(self.password_step(REMOTE_ADDR='2001:db8:1:3::1').status_code, 302)
 
     def test_other_addresses_are_limited_more_loosely(self):
         for _ in range(5):
