@@ -8,6 +8,7 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core import mail
+from django.test import Client
 from django.core.management import call_command
 from django.urls import reverse
 
@@ -48,6 +49,18 @@ class AccountPageTests(AccountTestCase):
         rows = history('ops')
         self.assertEqual([(r['what'], r['how'], r['ip']) for r in rows],
                          [('Signed in', 'sso+mfa', '192.0.2.3'), ('Sign-in refused', 'wrong credentials', '192.0.2.2')])
+
+    def test_changing_two_step_ends_the_other_sessions(self):
+        other = Client()
+        other.force_login(self.user)
+        session = other.session
+        session[flow.METHOD] = 'password+totp'
+        session.save()
+        self.assertEqual(other.get(reverse('home')).status_code, 200)
+        self.client.post(reverse('accounts:recovery'), {'current_password': PASSWORD})
+        self.assertEqual(self.client.get(reverse('home')).status_code, 200, 'the session that made the change')
+        self.assertEqual(other.get(reverse('home')).status_code, 302)
+        self.assertNotIn('_auth_user_id', other.session)
 
     def test_header_links_to_it(self):
         self.assertContains(self.client.get(reverse('home')), reverse('accounts:account'))
@@ -159,12 +172,16 @@ class AdminAuditTests(AccountTestCase):
 
     def test_reset_two_step_action(self):
         self.enrol()
+        victim = Client()
+        victim.force_login(self.user)
+        victim.get(reverse('home'))
         r = self.client.post(reverse('admin:auth_user_changelist'),
                              {'action': 'reset_two_step', '_selected_action': [self.user.pk]})
         self.assertEqual(r.status_code, 302)
         self.assertFalse(TOTPDevice.objects.filter(user=self.user).exists())
         entry = self.audit('auth.2fa.reset')[-1]
         self.assertEqual((entry['actor'], entry['target'], entry['phase']), ('root', 'operator', 'ok'))
+        self.assertEqual(victim.get(reverse('home')).status_code, 302, 'a reset ends the lost phone\'s sessions')
 
     def test_unlink_single_sign_on_action(self):
         ExternalIdentity.objects.create(user=self.user, issuer='https://id.example.test', subject='user-123')

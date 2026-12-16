@@ -189,6 +189,8 @@ def enrol_view(request):
             try:
                 codes = save_device(user, secret, step, name, 'auth.2fa.replace' if replacing else 'auth.2fa.enrol', ip)
                 request.session.pop(ENROL, None)
+                if signed_in:
+                    flow.keep_session(request, user)
                 if pending:
                     flow.complete(request, user, f'{pending["method"]}+totp')
                     next_url = pending['next']

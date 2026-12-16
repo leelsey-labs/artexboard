@@ -23,6 +23,7 @@ from .totp import match, recovery_digest
 
 PENDING = 'ab_pending'
 METHOD = 'ab_auth'  # how this session signed in, e.g. password+totp
+STAMP = 'ab_2fa'  # the two-step setup this session signed in under
 PENDING_SECONDS = 300
 
 
@@ -39,6 +40,18 @@ def safe_next(request, raw):
 
 def device(user):
     return TOTPDevice.objects.filter(user=user).first()
+
+
+def two_step_stamp(user):
+    """Changes whenever the user's authenticator or recovery codes are set up, replaced, reset or removed."""
+    dev = TOTPDevice.objects.filter(user=user).values_list('pk', 'confirmed_at').first()
+    newest = RecoveryCode.objects.filter(user=user).order_by('-pk').values_list('pk', flat=True).first()
+    return f'{dev[0]}:{dev[1].timestamp()}:{newest}' if dev else f'-:{newest}'
+
+
+def keep_session(request, user):
+    """After a user changes their own two-step setup: this session stays signed in, their others do not."""
+    request.session[STAMP] = two_step_stamp(user)
 
 
 def second_step(user):
@@ -116,6 +129,7 @@ def complete(request, user, method, link=None):
         raise
     request.session.pop(PENDING, None)
     request.session[METHOD] = method
+    request.session[STAMP] = two_step_stamp(user)
 
 
 def check_code(user, raw, recovery=True):

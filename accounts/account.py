@@ -117,6 +117,7 @@ def recovery_view(request):
                                                  for c in codes)
         try:
             audit.done(name, 'auth.2fa.codes', name, {'ip': throttle.client_ip(request)}, store)
+            flow.keep_session(request, user)
             return page(request, 'accounts/codes.html', {'title': 'Save your recovery codes', 'codes': codes,
                                                          'next': reverse('accounts:account'), 'signed_in': True})
         except AuditError as exc:
@@ -145,6 +146,7 @@ def disable_view(request):
                 RecoveryCode.objects.filter(user=user).delete()
         try:
             audit.done(name, 'auth.2fa.disable', name, {'ip': throttle.client_ip(request)}, remove)
+            flow.keep_session(request, user)
             messages.warning(request, 'Two-step verification is off. Your password alone now signs you in.')
             return redirect('accounts:account')
         except AuditError as exc:
