@@ -85,8 +85,8 @@ class Cron:
         return dom or dow
 
     def next(self, t):
-        """The first matching minute strictly after the aware datetime t, in t's zone. Wall times skipped by a
-        daylight-saving change do not fire. Raises ValueError."""
+        """The first matching minute strictly after the aware datetime t, in t's zone. A wall time skipped by a
+        daylight-saving change fires once, when the clocks go forward. Raises ValueError."""
         loc = t.tzinfo
         if loc is None or t.utcoffset() is None:
             raise ValueError('cron: time must carry a time zone')
@@ -102,10 +102,20 @@ class Cron:
                     cand = dt.datetime(d.year, d.month, d.day, h, m, tzinfo=loc)
                     cand_utc = cand.astimezone(dt.UTC)
                     real = cand_utc.astimezone(loc)
-                    if real.hour != h or real.minute != m or cand_utc < start_utc:
-                        continue  # skipped by DST, or already past
+                    if real.hour != h or real.minute != m:
+                        real = _gap_end(cand_utc, loc, cand.replace(tzinfo=None))
+                        cand_utc = real.astimezone(dt.UTC)
+                    if cand_utc < start_utc:
+                        continue
                     return real
         raise ValueError('cron: no matching time within eight years')
+
+
+def _gap_end(u, loc, wall):
+    """The instant the clocks jump past wall, a time a daylight-saving change skips; u is an instant after it."""
+    while (u - _MINUTE).astimezone(loc).replace(tzinfo=None) >= wall:
+        u -= _MINUTE
+    return u.astimezone(loc)
 
 
 def parse_cron(expr):

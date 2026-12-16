@@ -109,7 +109,7 @@ Text fields are Django templates over the target: `{{ base_url }}`, `{{ hosts|jo
 
 ## Schedules
 
-A schedule runs one profile against one target on a five-field cron expression in its time zone. Each slot maps to a fixed run key, so a restarted daemon never submits a slot twice. A slot later than the grace period, or one that would overlap the schedule's previous run while its ARTEX task is still going, is skipped and counted. A run whose task has ended but whose results could not all be collected does not block the next slot; after 30 minutes it is listed under *Waiting on you*. A slot whose run cannot be started (a pinned LLM ARTEX no longer has, ARTEX unreachable, a profile that does not render) makes no run either, and is listed under *Waiting on you*.
+A schedule runs one profile against one target on a five-field cron expression in its time zone. When the clocks go forward, a time they skip runs once as they change (01:30 in London runs at 02:00 BST); when they go back, a repeated time runs once. Each slot maps to a fixed run key, so a restarted daemon never submits a slot twice. A slot later than the grace period, or one that would overlap the schedule's previous run while its ARTEX task is still going, is skipped and counted. A run whose task has ended but whose results could not all be collected does not block the next slot; after 30 minutes it is listed under *Waiting on you*. A slot whose run cannot be started (a pinned LLM ARTEX no longer has, ARTEX unreachable, a profile that does not render) makes no run either, and is listed under *Waiting on you*.
 
 ## Report templates
 

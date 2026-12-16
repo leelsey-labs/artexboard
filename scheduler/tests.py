@@ -59,10 +59,16 @@ class CronTests(TestCase):
             with self.subTest(expr=bad), self.assertRaises(ValueError):
                 parse_cron(bad)
 
-    def test_skips_dst_gap(self):
-        # 01:30 does not exist on 29 March 2026 in London.
-        got = parse_cron('30 1 * * *').next(dt.datetime(2026, 3, 28, 12, tzinfo=LONDON))
-        self.assertEqual((got.day, got.hour, got.minute), (30, 1, 30))
+    def test_a_time_the_clocks_skip_fires_when_they_go_forward(self):
+        # 01:30 does not exist on 29 March 2026 in London: the clocks go from 01:00 GMT to 02:00 BST.
+        c = parse_cron('30 1 * * *')
+        got = c.next(dt.datetime(2026, 3, 28, 12, tzinfo=LONDON))
+        self.assertEqual(got.astimezone(UTC).isoformat(), '2026-03-29T01:00:00+00:00')
+        self.assertEqual(c.next(got).astimezone(UTC).isoformat(), '2026-03-30T00:30:00+00:00')
+        every = parse_cron('*/20 * * * *')
+        got = every.next(dt.datetime(2026, 3, 29, 0, 50, tzinfo=LONDON))
+        self.assertEqual(got.astimezone(UTC).isoformat(), '2026-03-29T01:00:00+00:00')
+        self.assertEqual(every.next(got).astimezone(UTC).isoformat(), '2026-03-29T01:20:00+00:00')
 
     def test_fall_back_fires_once(self):
         c = parse_cron('30 1 * * *')
