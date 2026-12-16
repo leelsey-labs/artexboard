@@ -61,9 +61,11 @@ def answer(request, pk):
     need(request, 'answer_question')
     q = get_object_or_404(Question.objects.select_related('run'), pk=pk)
     form = AnswerForm(request.POST or None)
-    if request.method == 'POST' and form.is_valid():
+    if request.method == 'POST' and not q.open:
+        fail(request, 'this question is no longer open; it was answered or the agent moved on')
+    elif request.method == 'POST' and form.is_valid():
         try:
-            services.answer(actor(request), q.run.key, q.intent_id, form.cleaned_data['message'])
+            services.answer(actor(request), q.run.key, q.intent_id, form.cleaned_data['message'], seq=q.seq)
             messages.success(request, f'Sent your answer to intent {q.intent_id} of run {q.run.key}.')
             return redirect('runs:detail', q.run.pk)
         except FAILURES as exc:

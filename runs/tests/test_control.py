@@ -113,6 +113,7 @@ class FlowTests(FakeArtexTestCase):
                                 'summary': OPERATOR_PREFIX + ' first?'}, {'intent_id': '78', **PAUSED})
         self.fake.set_intent('78', 'paused')
         sync(run.key)
+        first = Question.objects.get(run=run, intent_id='78')
         self.fake.add_activity({'intent_id': '78', 'kind': 'user', 'worker': 'user', 'summary': 'answered in UI'},
                                {'intent_id': '78', 'kind': 'user', 'worker': 'worker',
                                 'summary': OPERATOR_PREFIX + ' second?'})
@@ -120,6 +121,10 @@ class FlowTests(FakeArtexTestCase):
             answer(ACTOR, run.key, '78', 'meant for the first')
         self.assertEqual(len(self.fake.messages()), 1)
         sync(run.key)
+        # The page still shows the first question: its answer must not reach the second.
+        with self.assertRaisesMessage(ServiceError, 'newer question'):
+            answer(ACTOR, run.key, '78', 'meant for the first', seq=first.seq)
+        self.assertEqual(len(self.fake.messages()), 1)
         answer(ACTOR, run.task_id, '78', 'for the second')
         self.assertEqual(len(self.fake.messages()), 2)
         self.assertEqual(Question.objects.filter(run=run, answered=True).count(), 2)

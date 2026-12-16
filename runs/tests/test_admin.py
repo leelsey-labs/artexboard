@@ -77,6 +77,8 @@ class AdminTests(FakeArtexTestCase):
         self.assertTrue(q.answered)
         self.assertEqual(q.answered_by, 'ops')
         self.assertNotIn('123456', self.audit_text())
+        self.client.post(reverse('runs:answer', args=[q.pk]), {'message': 'again'})
+        self.assertEqual(len(self.fake.messages()), 1)
 
     def test_triage(self):
         run = self.start()

@@ -37,8 +37,9 @@ def still_waiting(client, task_id, q):
         raise ServiceError(f'intent {q.intent_id} has moved on since this question')
 
 
-def answer(actor, run_ref, intent_id, message, *, client=None):
-    """Deliver a reply to the open question of an intent. Returns the answered Question."""
+def answer(actor, run_ref, intent_id, message, *, seq=None, client=None):
+    """Deliver a reply to the open question of an intent. Given seq, only to that question, the one the operator
+    saw. Returns the answered Question."""
     intent_id = str(intent_id)
     if not valid_id(intent_id):
         raise InvalidID()
@@ -52,6 +53,8 @@ def answer(actor, run_ref, intent_id, message, *, client=None):
         q = open_question(run, intent_id)
         if q is None:
             raise ServiceError(f'run {run.key} has no open question for intent {intent_id}; sync run {run.key} first')
+        if seq is not None and q.seq != seq:
+            raise ServiceError(f'intent {intent_id} has asked a newer question since the one shown; read it first')
         try:
             still_waiting(w.client, run.task_id, q)
         except ServiceError as exc:
