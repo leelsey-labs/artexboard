@@ -60,7 +60,8 @@ class ExternalIdentity(models.Model):
 
     class Meta:
         verbose_name_plural = 'external identities'
-        constraints = [models.UniqueConstraint(fields=['issuer', 'subject'], name='identity_once')]
+        constraints = [models.UniqueConstraint(fields=['issuer', 'subject'], name='identity_once'),
+                       models.UniqueConstraint(fields=['user', 'issuer'], name='identity_per_provider')]
 
     def __str__(self):
         return f'{self.subject} at {self.issuer}'

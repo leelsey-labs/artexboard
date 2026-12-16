@@ -6,6 +6,7 @@ import time
 import urllib.parse
 
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.urls import reverse
 
 from accounts import flow, oidc
@@ -71,6 +72,11 @@ class SingleSignOnTests(AccountTestCase):
         self.assertContains(r, 'linked at this provider meanwhile')
         self.assertFalse(self.signed_in())
         self.assertEqual(list(ExternalIdentity.objects.values_list('subject', flat=True)), ['someone-else'])
+
+    def test_an_account_has_one_identity_per_provider(self):
+        ExternalIdentity.objects.create(user=self.user, issuer=self.idp.issuer, subject='one')
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ExternalIdentity.objects.create(user=self.user, issuer=self.idp.issuer, subject='two')
 
     def test_provider_mfa_counts_as_the_second_step(self):
         r = self.sign_in(amr=['pwd', 'mfa'])
