@@ -5,6 +5,7 @@
 Writes happen only while the ARTEX version gate passes; syncs are read-only and always run."""
 
 import datetime as dt
+import smtplib
 import time
 
 from django.utils import timezone
@@ -17,7 +18,7 @@ from runs.services import ServiceError, guard_text, needs_submit, start_run, sub
 from runs.services.limit import describe, enforce, limit_seconds, overdue
 from runs.services.session import connect
 
-from . import metrics
+from . import metrics, notify
 from .models import Schedule
 from .schedule import due, run_key
 
@@ -34,6 +35,7 @@ class Daemon:
         self._fixed, self._client, self._conf = client, None, None
         self._gate_was_ok = None
         self._limit_warned = set()
+        self._notify_error = ''
 
     def run(self, stop=lambda: False):
         while not stop():
@@ -54,6 +56,7 @@ class Daemon:
             self._resume_scheduled(w, now)
         self._sync_runs(now)
         self._enforce_limits(w, now)
+        self._notify(now)
         metrics.record_tick(w is not None, now)
 
     def _connect(self):
@@ -154,6 +157,20 @@ class Daemon:
                               f'{describe(limit_seconds(r))}')
             except _FAILURES as exc:
                 self._log(f'run {r.key}: time limit: {exc}')
+
+    def _notify(self, now):
+        try:
+            sent = notify.notify(now)
+        except (smtplib.SMTPException, OSError, ValueError) as exc:
+            if str(exc) != self._notify_error:
+                self._log(f'notify: sending failed, will retry: {exc}')
+            self._notify_error = str(exc)
+            return
+        if self._notify_error:
+            self._log('notify: sending works again')
+            self._notify_error = ''
+        if sent:
+            self._log(f'notify: emailed {sent} new item(s)')
 
     def _report(self, r, res):
         live, parts = r.live, []

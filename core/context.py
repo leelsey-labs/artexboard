@@ -6,6 +6,7 @@ from django.utils import timezone
 from .access import may_administer, may_use
 
 CREATION_YEAR = 2026
+REFRESH_HEADER = 'X-Board-Refresh'  # sent by app.js when a page checks itself
 # url name prefix within the runs namespace: menu section
 RUN_SECTIONS = (('approvals', 'approvals'), ('question', 'questions'), ('answer', 'questions'),
                 ('finding', 'findings'), ('triage', 'findings'), ('profile', 'profiles'))
@@ -25,9 +26,11 @@ def section(match):
 
 
 def board(request):
-    """The menu (what this user may open, and where they are) and the footer year."""
+    """The menu (what this user may open, and where they are) and the footer year. A page that checks itself for
+    changes leaves messages for the next page someone opens."""
     user = getattr(request, 'user', None)
-    out = {'copyright_year': max(timezone.localdate().year, CREATION_YEAR)}
+    out = {'copyright_year': max(timezone.localdate().year, CREATION_YEAR),
+           'live_refresh': request.headers.get(REFRESH_HEADER) == '1'}
     if user is None or not may_use(user):
         return out
     perm = user.has_perm

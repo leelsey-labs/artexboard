@@ -11,6 +11,7 @@ from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 
 from core.access import member
+from core.pages import stamp
 from core.text import clean, line
 
 from .. import services
@@ -30,7 +31,7 @@ def _decide(request):
     form = DecideForm(request.POST)
     if not form.is_valid():
         messages.error(request, 'That decision was incomplete; nothing was sent.')
-        return
+        return form.cleaned_data.get('run')
     d = form.cleaned_data
     try:
         if d['decision'] == 'allow':
@@ -42,19 +43,11 @@ def _decide(request):
         messages.success(request, f'{verb} tool call {d["approval_id"]}.')
     except FAILURES as exc:
         fail(request, exc)
+    return d['run']
 
 
-@member
-def approvals(request):
-    need(request, 'view_run')
-    if request.method == 'POST':
-        _decide(request)
-        return redirect('runs:approvals')
-    error = ''
-    try:
-        raw = services.list_approvals()
-    except FAILURES as exc:
-        error, raw = line(str(exc), 300), []
+def rows(raw):
+    """Held tool calls for display, each with the run of its task."""
     task_ids = {str(p.get('task_id') or '') for p in raw}
     runs = {r.task_id: r for r in Run.objects.filter(task_id__in=task_ids).order_by('created_at')}
     pending = []
@@ -72,5 +65,23 @@ def approvals(request):
             'created': p.get('created_at') or '', 'input': clean(text[:MAX_APPROVAL_INPUT]),
             'reviewable': len(text) <= MAX_APPROVAL_INPUT, 'sha': services.tool_input_sha256(p),
         })
+    return pending
+
+
+@member
+def approvals(request):
+    need(request, 'view_run')
+    if request.method == 'POST':
+        run = _decide(request)
+        if run is not None and Run.objects.filter(pk=run).exists():
+            return redirect('runs:detail', run)
+        return redirect('runs:approvals')
+    error = ''
+    try:
+        pending = rows(services.list_approvals())
+    except FAILURES as exc:
+        error, pending = line(str(exc), 300), []
     return TemplateResponse(request, 'runs/approvals.html', {
-        'pending': pending, 'error': error, 'title': 'Approvals', 'can_decide': request.user.has_perm('runs.decide_approval')})
+        'pending': pending, 'error': error, 'title': 'Approvals',
+        'can_decide': request.user.has_perm('runs.decide_approval'),
+        'stamp': stamp([(p['id'], p['sha']) for p in pending], bool(error))})

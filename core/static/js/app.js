@@ -176,4 +176,48 @@
   // The browser then scrolls to the address's #section; a page sent back there with an error still shows the error.
   if (window.location.hash && document.readyState !== 'complete') window.addEventListener('load', focusFirstError, { once: true });
 
+  // A page with data-refresh checks itself every so many seconds while it is shown. Regions marked data-live take
+  // the new content, as they hold links only. A page with data-stamp instead says that it changed and offers a
+  // reload, so an Allow or Stop button never moves under the pointer.
+  const every = Number(document.body.dataset.refresh) * 1000;
+  if (every >= 10000) {
+    const notice = document.getElementById('live-notice');
+    let stopped = false;
+    let running = false;
+    const tell = (text) => {
+      stopped = true;
+      if (!notice) return;
+      notice.querySelector('span').textContent = text;
+      notice.hidden = false;
+    };
+    const busy = () => document.hidden || document.querySelector('dialog[open]')
+      || String(window.getSelection()).trim() !== ''
+      || (document.activeElement && document.activeElement.closest('[data-live]'));
+    const check = async () => {
+      if (stopped || running || busy()) return;
+      running = true;
+      try {
+        const response = await fetch(window.location.href, { cache: 'no-store', headers: { 'X-Board-Refresh': '1' } });
+        if (response.redirected || response.status === 403) {
+          tell('This page is out of date: you were signed out or your access changed.');
+          return;
+        }
+        if (!response.ok) return;
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        if (busy()) return;
+        document.querySelectorAll('[data-live][id]').forEach((region) => {
+          const fresh = page.getElementById(region.id);
+          if (fresh) region.replaceWith(fresh);
+        });
+        const stamp = document.body.dataset.stamp;
+        if (stamp && page.body.dataset.stamp !== stamp) tell('This page has changed since it loaded.');
+      } catch {
+        // Offline, or the server is restarting: try again next time.
+      } finally {
+        running = false;
+      }
+    };
+    setInterval(check, every);
+    document.addEventListener('visibilitychange', check);
+  }
 })();

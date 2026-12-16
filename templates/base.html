@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="{% static 'css/board.css' %}">
   {% block head %}{% endblock %}
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}"{% block body_attrs %}{% endblock %}>
 <a class="skip-link" href="#content">Skip to content</a>
 {% block header %}
 <header class="topbar">
@@ -45,7 +45,8 @@
 </header>
 {% endblock %}
 <main class="page" id="content" tabindex="-1">
-  {% if messages %}
+  <p class="live-notice" id="live-notice" role="status" hidden><span></span> <a class="btn small" href="">Reload</a></p>
+  {% if not live_refresh and messages %}
     <ul class="messages" role="status">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>
   {% endif %}
   {% block content %}{% endblock %}

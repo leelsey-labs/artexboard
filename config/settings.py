@@ -4,8 +4,10 @@
 """artexboard settings; deployment values come from the environment (see .env.example)."""
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.validators import validate_email
 from django.utils.csp import CSP
 
 from .env import env_bool, env_int, env_list, env_required, env_str, load_env_file
@@ -151,6 +153,20 @@ EMAIL_USE_SSL = EMAIL_SECURITY == 'tls'
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = env_str('ARTEXBOARD_EMAIL_FROM', 'artexboard@localhost')
 PASSWORD_RESET_TIMEOUT = 3600
+# Who is emailed when something new waits on a person; off while empty. Links in those emails start with SITE_URL.
+NOTIFY_EMAILS = env_list('ARTEXBOARD_NOTIFY_EMAILS')
+for _address in NOTIFY_EMAILS:
+    try:
+        validate_email(_address)
+    except ValidationError:
+        raise ImproperlyConfigured(f'ARTEXBOARD_NOTIFY_EMAILS: {_address!r} is not an email address.') from None
+if NOTIFY_EMAILS and not EMAIL_HOST:
+    raise ImproperlyConfigured('ARTEXBOARD_NOTIFY_EMAILS needs ARTEXBOARD_EMAIL_HOST.')
+SITE_URL = env_str('ARTEXBOARD_SITE_URL').rstrip('/')
+_site = urlsplit(SITE_URL)
+if SITE_URL and (_site.scheme not in ('https', 'http') or not _site.hostname or _site.query or _site.fragment):
+    raise ImproperlyConfigured('ARTEXBOARD_SITE_URL must be the address the board is served at, such as '
+                               'https://board.example.com.')
 
 # ARTEX, until an address is saved on the ARTEX page. Reads need the URL and password; writes
 # also need the server version on the allow-list.

@@ -105,7 +105,7 @@ class OverviewTests(FakeArtexTestCase):
         guard, held, asked = (queue.index(t) for t in ('Guardrail broken', '2 tool calls held', 'Question'))
         self.assertLess(guard, held)
         self.assertLess(held, asked)
-        self.assertIn(reverse('runs:approvals'), page)
+        self.assertIn(reverse('runs:detail', args=[run.pk]) + '#held', page)
         self.assertIn(reverse('runs:answer', args=[Question.objects.get().pk]), page)
         self.assertIn('&lt;script&gt;x&lt;/script&gt;', page)
         self.assertNotIn('<script>x', page)

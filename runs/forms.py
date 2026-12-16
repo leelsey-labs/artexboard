@@ -58,6 +58,7 @@ class DecideForm(forms.Form):
     approval_id = forms.IntegerField(min_value=1)
     input_sha256 = forms.RegexField(r'^[0-9a-f]{64}$')
     decision = forms.ChoiceField(choices=[('allow', 'allow'), ('deny', 'deny')])
+    run = forms.IntegerField(required=False, min_value=1)  # decided on this run's page, so go back there
 
 
 class PublishForm(forms.Form):

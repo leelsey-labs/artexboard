@@ -11,7 +11,6 @@ from django.contrib.auth.models import Group
 
 from audit.log import AuditError, Log
 from config.admin import PlainTitle
-from core import ui
 from core.text import line
 
 from .flow import reset_second_factor, unlink_sso
@@ -62,9 +61,7 @@ class BoardUserAdmin(AuditedAdmin, PlainTitle, UserAdmin):
     @admin.display(description='Two-step')
     def two_step(self, obj):
         dev = getattr(obj, 'totp', None) if obj.pk else None
-        if dev is None:
-            return ui.badge('not set up', 'amber')
-        return ui.badge('authenticator', 'green')
+        return 'not set up' if dev is None else 'authenticator'
 
     @admin.display(description='Single sign-on')
     def single_sign_on(self, obj):

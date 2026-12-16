@@ -236,6 +236,6 @@ def svg(text, border=4):
     path = ''.join(f'M{x + border} {y + border}h1v1h-1z' for y, row in enumerate(rows)
                    for x, on in enumerate(row) if on)
     dim = len(rows) + 2 * border
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {dim} {dim}" class="ab-qr" role="img" '
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {dim} {dim}" role="img" '
             f'aria-label="QR code for your authenticator app" shape-rendering="crispEdges">'
             f'<rect width="{dim}" height="{dim}" fill="#fff"/><path d="{path}" fill="#000"/></svg>')

@@ -1,0 +1,24 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% load ui %}
+<article class="card approval{% if p.risk == 'high' or p.risk == 'critical' %} red{% endif %}">
+  <div class="card-header">
+    <div>
+      <{{ h|default:"h2" }}>{{ p.tool|default:"unknown tool" }} <span class="muted small">{{ p.agent }}</span></{{ h|default:"h2" }}>
+      <p class="muted small">{% if p.run and not back %}Run <a class="id" href="{% url 'runs:detail' p.run.pk %}">{{ p.run.key }}</a> for {{ p.run.engagement }}, {% endif %}task {{ p.task_id }}, approval {{ p.id }}, held {{ p.created|ago }}</p>
+    </div>
+    <div>{{ p.risk|risk }}{% if p.score is not None %} <span class="muted small">score <span class="num">{{ p.score }}</span> of 100</span>{% endif %}</div>
+  </div>
+  {% if p.reasons %}<div class="list-inline">{% for r in p.reasons %}{{ r|badge:"quiet" }}{% endfor %}</div>{% endif %}
+  <pre class="text" aria-label="Tool input">{{ p.input }}</pre>
+  {% if not p.reviewable %}<p class="danger-text small">Too long to review here: shown in part, so it can only be denied.</p>{% endif %}
+  <p class="muted small">Input SHA-256 <span class="id">{{ p.sha }}</span></p>
+  {% if can_decide %}
+  <form method="post" action="{% url 'runs:approvals' %}" class="actions">{% csrf_token %}
+    <input type="hidden" name="approval_id" value="{{ p.id }}"><input type="hidden" name="input_sha256" value="{{ p.sha }}">
+    {% if back %}<input type="hidden" name="run" value="{{ back }}">{% endif %}
+    {% if p.reviewable %}<button class="btn" name="decision" value="allow">Allow</button>{% endif %}
+    <button class="btn danger" name="decision" value="deny">Deny</button>
+  </form>
+  {% else %}<p class="muted small">You can view, not decide.</p>{% endif %}
+</article>

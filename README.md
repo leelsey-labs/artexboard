@@ -67,6 +67,7 @@ Optional sign-in settings in `.env`:
 
 - **Single sign-on**: `ARTEXBOARD_OIDC_ISSUER`, `ARTEXBOARD_OIDC_CLIENT_ID`, `ARTEXBOARD_OIDC_CLIENT_SECRET` and, for the button, `ARTEXBOARD_OIDC_NAME`. Register `https://<host>/login/sso/callback/` as the redirect URI and sign ID tokens with RS256. `ARTEXBOARD_PASSWORD_LOGIN=false` then turns password sign-in off.
 - **Password reset by email**: `ARTEXBOARD_EMAIL_HOST` (or `console` to print messages during development), `ARTEXBOARD_EMAIL_PORT`, `ARTEXBOARD_EMAIL_USER`, `ARTEXBOARD_EMAIL_PASSWORD`, `ARTEXBOARD_EMAIL_SECURITY` (`starttls`, `tls` or `none`) and `ARTEXBOARD_EMAIL_FROM`. A reset sets only the password; the authenticator is still needed.
+- **Notifications by email**: `ARTEXBOARD_NOTIFY_EMAILS` (comma-separated, needs the email settings above) and `ARTEXBOARD_SITE_URL` (the address the board is served at, for links). The daemon emails these addresses when something new joins *Waiting on you*, or more tool calls are held for a run, once per item. Only the kind of item, the run, the engagement and a link go out: questions and tool inputs were written from target output and stay on the board.
 
 In production, run `venv/bin/python manage.py collectstatic`, then `venv/bin/gunicorn config.wsgi` behind a TLS proxy with `ARTEXBOARD_DEBUG=false`, `ARTEXBOARD_ALLOWED_HOSTS`, `ARTEXBOARD_HTTPS=true` and, if the proxy sets `X-Forwarded-Proto` and appends the client address to `X-Forwarded-For`, `ARTEXBOARD_BEHIND_PROXY=true`. Run `manage.py daemon` as a separate service.
 
@@ -74,8 +75,8 @@ In production, run `venv/bin/python manage.py collectstatic`, then `venv/bin/gun
 
 Sign in at `/login/`. Every page needs an active staff account; the menu shows the sections the account's permissions allow, and the theme switch (light, dark or the system's) is kept per browser.
 
-- **Overview** (`/`, refreshes every minute): *Waiting on you* lists what needs a person, most urgent first (broken guardrails, passed time limits, unresolved submissions, held tool calls, questions, runs ready to report), each with its action. Below it: runs in progress, daemon and version-gate health, and recent audited activity. It reads the database only, so it stays fast when ARTEX is slow.
-- **Runs** (`/runs/`): *Start a run*, *Approvals*, filters, bulk actions (sync, finish submission, pause, resume). Each run's page has its actions (sync, finish submission, pause or resume, extend, stop, publish), findings by severity, questions, goals, reports and scope; pausing or resuming syncs the run so the page shows its new state.
+- **Overview** (`/`, keeps itself up to date every 30 seconds): *Waiting on you* lists what needs a person, most urgent first (broken guardrails, passed time limits, unresolved submissions, held tool calls, questions, runs ready to report), each with its action. Below it: runs in progress, daemon and version-gate health, and recent audited activity. It reads the database only, so it stays fast when ARTEX is slow.
+- **Runs** (`/runs/`): *Start a run*, *Approvals*, filters, bulk actions (sync, finish submission, pause, resume). Each run's page has its actions (sync, finish submission, pause or resume, extend, stop, publish), the tool calls held for its task with *Allow* and *Deny*, findings by severity, questions, goals, reports and scope; pausing or resuming syncs the run so the page shows its new state. The run and approvals pages check themselves every 30 seconds and offer a reload when what they show has changed, rather than moving their buttons.
 - **Questions** (`/questions/`): answer an open `ask_operator` question. Only a hash and the length of the answer are kept.
 - **Findings** (`/findings/`): revisions, evidence packages with verification status, and *Triage* (CVSS v3.1 vector, CWE, OWASP, exclusion, note).
 - **Reports** (`/reports/`): download links; files are checked against their recorded SHA-256 before they are served.
@@ -120,6 +121,7 @@ data/
   db.sqlite3                      runs, findings, questions, profiles, schedules, reports
   audit.jsonl                     hash-chained audit log
   daemon-state.json               daemon gate state and counters for /metrics
+  notified.json                   what was waiting at the last notification
   evidence/<sha256>.zip           evidence packages, content-addressed
   reports/<run-key>/<report-id>/  rendered reports and manifest
 ```

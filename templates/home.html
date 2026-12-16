@@ -3,18 +3,19 @@
 {% extends "base.html" %}
 {% load ui %}
 
-{% block head %}<meta http-equiv="refresh" content="60">{% endblock %}
+{% block body_attrs %}{% if ov %} data-refresh="30"{% endif %}{% endblock %}
 
 {% block content %}
 <div class="page-header">
   <div>
     <h1>Overview</h1>
-    <p class="subtitle">Signed in as {{ user.get_username }}. This page refreshes every minute.</p>
+    <p class="subtitle">Signed in as {{ user.get_username }}. This page keeps itself up to date.</p>
   </div>
   {% if ov and perms.runs.start_run %}<div class="actions"><a class="btn" href="{% url 'runs:start' %}">Start a run</a></div>{% endif %}
 </div>
 
 {% if ov %}
+<div class="live-region" id="overview-live" data-live>
 <section class="card" aria-labelledby="queue-title">
   <h2 id="queue-title">Waiting on you</h2>
   <ul class="queue">
@@ -47,7 +48,7 @@
     <tbody>
     {% for r in ov.runs %}
     <tr data-href="{% url 'runs:detail' r.run.pk %}">
-      <td data-label="Run"><a class="id" href="{% url 'runs:detail' r.run.pk %}">{{ r.run.key }}</a><div class="muted small">{{ r.run.engagement }}, {{ r.run.profile }}</div></td>
+      <td data-label="Run"><a class="id nowrap" href="{% url 'runs:detail' r.run.pk %}">{{ r.run.key }}</a><div class="muted small">{{ r.run.engagement }}, {{ r.run.profile }}</div></td>
       <td data-label="Target">{{ r.host }}</td>
       <td data-label="State">{{ r.run.state|run_state }} {{ r.live|task_status }}</td>
       <td data-label="Waiting">{% if r.approvals %}{{ r.approvals }} approval{{ r.approvals|pluralize }}{% endif %}{% if r.approvals and r.questions %}, {% endif %}{% if r.questions %}{{ r.questions }} question{{ r.questions|pluralize }}{% endif %}{% if not r.approvals and not r.questions %}<span class="muted">nothing</span>{% endif %}</td>
@@ -75,6 +76,7 @@
   {% endfor %}
   </ul>
 </section>
+</div>
 </div>
 {% else %}
 <section class="card"><p class="empty">Your account cannot see runs. Ask an administrator for access.</p></section>

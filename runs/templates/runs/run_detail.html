@@ -3,6 +3,8 @@
 {% extends "base.html" %}
 {% load ui %}
 
+{% block body_attrs %} data-refresh="30" data-stamp="{{ stamp }}"{% endblock %}
+
 {% block content %}
 <div class="page-header">
   <div>
@@ -36,10 +38,18 @@
   {% endif %}
   {% if approvals %}
   <li class="queue-item"><div class="queue-kind">Approval<small>{{ approvals }} tool call{{ approvals|pluralize }} held</small></div>
-    <div><p>ARTEX is holding {% if approvals == 1 %}a tool call{% else %}{{ approvals }} tool calls{% endif %} for this task until someone decides.</p></div>
+    <div><p>ARTEX is holding {% if approvals == 1 %}a tool call{% else %}{{ approvals }} tool calls{% endif %} for this task until someone decides.</p><p class="queue-meta">They could not be listed here: {{ held_error }}</p></div>
     <div><a class="btn" href="{% url 'runs:approvals' %}">Review</a></div></li>
   {% endif %}
 </ul>
+{% endif %}
+
+{% if held %}
+<section class="held" id="held" aria-labelledby="held-title">
+  <h2 id="held-title">Held tool calls <span class="muted small">{{ held|length }}</span></h2>
+  <p class="form-note muted">ARTEX waits for a decision on each. An agent wrote each input from what the target returned, so read it before allowing.</p>
+  {% for p in held %}{% include "runs/partials/approval.html" with h="h3" back=run.pk %}{% endfor %}
+</section>
 {% endif %}
 
 <div class="grid grid-2 align-start">

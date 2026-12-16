@@ -9,8 +9,6 @@ process, so the daemon reports them through record_tick and sync_failed into DAT
 error counter restarts from zero with the daemon, which Prometheus treats as a counter reset."""
 
 import json
-import os
-import tempfile
 import threading
 import time
 
@@ -18,6 +16,7 @@ from django.conf import settings
 from django.db.models import Count
 from django.http import Http404, HttpResponse
 
+from core.files import write_json
 from runs.models import Run
 
 STATE_FILE = 'daemon-state.json'
@@ -35,15 +34,7 @@ def _path():
 
 
 def _write():
-    path = _path()
-    fd, tmp = tempfile.mkstemp(prefix='.daemon-state-', dir=path.parent)
-    try:
-        with os.fdopen(fd, 'w') as f:
-            json.dump(_state, f)
-        os.replace(tmp, path)
-    except BaseException:
-        os.unlink(tmp)
-        raise
+    write_json(_path(), _state)
 
 
 def record_tick(gate_ok, now=None):

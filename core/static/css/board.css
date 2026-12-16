@@ -53,6 +53,14 @@ details.raw + details.raw { margin-top: 10px; }
 .approval.red { border-left-color: var(--danger-text); }
 .approval .card-header { align-items: flex-start; }
 .approval pre.text { margin: 10px 0; }
+.held { display: flex; flex-direction: column; gap: 12px; }
+.held h2, .held .form-note { margin: 0; }
+
+/* A region a page refreshes by itself; its box is its children's. */
+.live-region { display: contents; }
+
+/* A page that changed while open says so, instead of moving its buttons. */
+.live-notice { position: fixed; right: 16px; bottom: 16px; z-index: 20; max-width: calc(100% - 32px); margin: 0; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--tint-blue-line); background: var(--tint-blue-bg); color: var(--tint-blue-fg); box-shadow: 0 6px 18px var(--shadow); }
 
 /* A form page: what it acts on, then the form. */
 .form-page { max-width: 760px; }

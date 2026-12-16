@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core.access import member
-from core.pages import Filters, form_page, paginate
+from core.pages import Filters, form_page, paginate, stamp
 from core.text import line
 
 from .. import services
@@ -21,9 +21,13 @@ from ..forms import ExtendForm, PublishForm, StartRunForm, StopForm
 from ..models import Run
 from ..overview import question_text
 from ..services import limit
+from .approvals import rows as approval_rows
 from .common import FAILURES, SEVERITY_RANK, actor, fail, need, pos_int, pretty
 
 GOAL_TONES = {'met': 'green', 'open': 'blue', 'abandoned': 'quiet'}
+# What a sync can change on the run page; token counts and activity times change all the time and are left out.
+LIVE_STAMP = ('status', 'paused', 'queued', 'state', 'pending_approvals', 'open_questions', 'guards_ok',
+              'guard_issues', 'planning', 'llm_active', 'llm_failover')
 # action: (permission, label for the message)
 RUN_ACTIONS = {'sync': ('view_run', 'Synced'), 'pause': ('control_run', 'Paused'),
                'resume': ('control_run', 'Resumed'), 'submit': ('start_run', 'Submitted')}
@@ -134,6 +138,17 @@ def bulk(request):
                     else reverse('runs:list'))
 
 
+def _held(run, live):
+    """The tool calls ARTEX holds for this run's task, asked for only when the last sync saw some, so the page
+    stays fast and works while ARTEX is down."""
+    if run.state != Run.State.ACTIVE or not run.task_id or not pos_int(live.get('pending_approvals')):
+        return [], ''
+    try:
+        return approval_rows(services.list_approvals(run.task_id)), ''
+    except FAILURES as exc:
+        return [], line(str(exc), 300)
+
+
 @member
 def detail(request, pk):
     need(request, 'view_run')
@@ -156,20 +171,29 @@ def detail(request, pk):
     goals = [{'text': line(str(g.get('text') or ''), 300), 'state': line(str(g.get('state') or ''), 20),
               'tone': GOAL_TONES.get(g.get('state'), 'quiet'), 'reason': line(str(g.get('waiver_reason') or ''), 200)}
              for g in (run.goals or []) if isinstance(g, dict)]
+    held, held_error = _held(run, live)
+    questions = list(run.questions.order_by('-seq')[:20])
+    reports = list(run.reports.order_by('-generated_at')[:10])
     last = live.get('last_activity')
     return TemplateResponse(request, 'runs/run_detail.html', {
         'title': f'Run {run.key}', 'run': run, 'live': live, 'findings': findings,
+        'held': held, 'held_error': held_error,
+        'stamp': stamp(run.state, run.last_error, run.extra_seconds, run.paused_since, run.limit_paused_at,
+                       {k: live.get(k) for k in LIVE_STAMP}, [(p['id'], p['sha']) for p in held], held_error,
+                       [(x['obj'].pk, x['sev'], x['obj'].exclude, x['verification'], x['evidence']) for x in findings],
+                       [(q.pk, q.open, q.answered) for q in questions], goals, [r.pk for r in reports]),
         'last_activity': dt.datetime.fromtimestamp(last, dt.UTC) if pos_int(last) else None,
         'severity_counts': [(s, counts[s]) for s in (*SEVERITY_RANK, 'unrated') if s in counts],
         'goals': goals, 'goals_open': sum(1 for g in goals if g['state'] == 'open'),
-        'questions': [{'obj': q, 'text': question_text(q.text, 400)} for q in run.questions.order_by('-seq')[:20]],
-        'reports': run.reports.order_by('-generated_at')[:10],
+        'questions': [{'obj': q, 'text': question_text(q.text, 400)} for q in questions],
+        'reports': reports,
         'scope_rows': [{k: line(str(r.get(k) or ''), 120) for k in ('kind', 'value', 'error')} | {'added': bool(r.get('added'))}
                        for r in (run.scope or []) if isinstance(r, dict)],
         'guard_broken': bool(live.get('synced_at')) and not live.get('guards_ok', True),
         'guard_text': services.guard_text(live),
         'time_limit': _time_limit(run),
-        'approvals': pos_int(live.get('pending_approvals')),
+        'approvals': pos_int(live.get('pending_approvals')) if held_error else 0,
+        'can_decide': user.has_perm('runs.decide_approval'),
         'request_json': pretty(run.request), 'outcome_json': pretty(run.outcome),
         'can_control': bool(run.task_id) and run.state == Run.State.ACTIVE and user.has_perm('runs.control_run'),
         'can_submit': services.needs_submit(run) and user.has_perm('runs.start_run'),

@@ -1,13 +1,23 @@
 # SPDX-FileCopyrightText: 2026 Leelsey
 # SPDX-License-Identifier: MIT
 
-"""Building blocks of the board's pages: lists with filters and pages, and one-form pages."""
+"""Building blocks of the board's pages: lists with filters and pages, one-form pages, and change stamps."""
+
+import hashlib
+import json
 
 from django import forms
 from django.core.paginator import Paginator
 from django.template.response import TemplateResponse
 
 PER_PAGE = 50
+
+
+def stamp(*parts):
+    """A short fingerprint of what a page shows. The page checks it while open and offers a reload when it
+    changes, instead of moving buttons under the pointer."""
+    data = json.dumps(parts, default=str, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(data.encode()).hexdigest()[:16]
 
 
 class Filters(forms.Form):
