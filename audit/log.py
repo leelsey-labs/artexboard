@@ -7,6 +7,7 @@ the source of truth for who did what.
 It is a JSON-lines file outside the database: each line carries a sequence number and the SHA-256 of the previous
 line, so removing or editing an entry breaks the chain. Writers in different processes serialise on a lock."""
 
+import errno
 import fcntl
 import hashlib
 import json
@@ -118,10 +119,19 @@ class Log:
             data = json.dumps(entry, ensure_ascii=False, separators=(',', ':')).encode()
             if len(data) >= MAX_ENTRY_BYTES:
                 raise AuditError(f'audit: entry for {action} exceeds {MAX_ENTRY_BYTES} bytes')
+            data += b'\n'
+            size = os.fstat(fd).st_size
             try:
-                os.write(fd, data + b'\n')
+                written = os.write(fd, data)
+                if written != len(data):
+                    raise OSError(errno.ENOSPC, f'short write ({written} of {len(data)} bytes)')
                 os.fsync(fd)
             except OSError as exc:
+                # A part-written line must not stand as a recorded attempt, nor block every later write.
+                try:
+                    os.ftruncate(fd, size)
+                except OSError:
+                    pass
                 raise AuditError(f'audit: write failed: {exc.strerror}') from exc
 
 

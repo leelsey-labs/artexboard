@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: MIT
 
 import json
+import os
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from django.test import SimpleTestCase
 
@@ -43,6 +45,20 @@ class AuditLogTests(SimpleTestCase):
         finally:
             self.path.chmod(0o600)
         self.assertEqual(ran, [])
+
+    def test_short_write_is_undone_and_refused(self):
+        log = Log('alice', self.path)
+        log.write('auth.login', 'alice', 'ok')
+        before = self.path.read_bytes()
+        ran = []
+        real = os.write
+        with mock.patch('audit.log.os.write', side_effect=lambda fd, data: real(fd, data[:10])):
+            with self.assertRaises(AuditError):
+                log.do('task.pause', '42', None, lambda: ran.append(1))
+        self.assertEqual(ran, [])
+        self.assertEqual(self.path.read_bytes(), before)
+        log.write('task.pause', '42', 'attempt')
+        self.assertEqual(verify(self.path).entries, 2)
 
     def test_unlogged_success_is_reported(self):
         log = Log('alice', self.path)
