@@ -7,7 +7,6 @@ artex-research/analysis/spec/artex-board-control.openapi.yaml (ARTEX 64b5e5de).
 
 Replies are plain dicts. Every text field in them is written by the agent from target-controlled data."""
 
-import ipaddress
 import json
 import re
 import threading
@@ -16,6 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from core.net import NoRedirect, is_loopback
 from core.text import has_control, line
 
 USERNAME = 'ARTEX'  # ARTEX has a single fixed account
@@ -173,26 +173,10 @@ def parse_origin(raw, allow_insecure=False):
         raise ArtexError('ARTEXBOARD_ARTEX_URL: credentials must not be embedded in the URL')
     if u.path not in ('', '/') or u.query or u.fragment:
         raise ArtexError('ARTEXBOARD_ARTEX_URL: must be an origin such as http://127.0.0.1:8787')
-    if u.scheme == 'http' and not _loopback(u.hostname) and not allow_insecure:
+    if u.scheme == 'http' and not is_loopback(u.hostname) and not allow_insecure:
         raise ArtexError('ARTEXBOARD_ARTEX_URL: plain http to a non-loopback host sends the session token in '
                          'clear; use https or set ARTEXBOARD_ALLOW_INSECURE_HTTP=true')
     return f'{u.scheme}://{u.netloc}'
-
-
-def _loopback(host):
-    if host.lower() == 'localhost':
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Redirects are never followed, so the bearer token cannot leave the configured origin."""
-
-    def redirect_request(self, *args, **kwargs):
-        return None
 
 
 class Client:
@@ -205,7 +189,7 @@ class Client:
         self._password = password
         self._timeout = timeout
         self._now = now
-        self._opener = urllib.request.build_opener(_NoRedirect)
+        self._opener = urllib.request.build_opener(NoRedirect)
         self._lock = threading.Lock()
         self._token = ''
         self._issued = 0.0
