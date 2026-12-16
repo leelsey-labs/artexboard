@@ -14,7 +14,7 @@ from django.urls import reverse
 from core import ui
 from core.access import member
 from core.pages import Filters, form_page, paginate
-from core.text import line
+from core.text import clean, line
 
 from .. import services
 from ..forms import AnswerForm, TriageForm
@@ -124,7 +124,7 @@ def finding(request, pk):
     need(request, 'view_finding')
     f = get_object_or_404(Finding.objects.select_related('run'), pk=pk)
     d = f.data or {}
-    text = {k: line(str(d.get(k) or ''), 0) if k in ('name',) else str(d.get(k) or '')
+    text = {k: line(str(d.get(k) or ''), 0) if k in ('name',) else clean(str(d.get(k) or ''))
             for k in ('name', 'summary', 'evidence', 'report', 'confidence_rationale', 'counterevidence',
                       'verification_note')}
     bindings = []

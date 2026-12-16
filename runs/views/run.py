@@ -14,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from core.access import member
 from core.pages import Filters, form_page, paginate, stamp
-from core.text import line
+from core.text import clean, line
 
 from .. import services
 from ..forms import ExtendForm, PublishForm, StartRunForm, StopForm
@@ -50,13 +50,13 @@ def _llm(run, live):
     active = str(live.get('llm_active') or '')
     state = str(live.get('llm_failover') or '')
     return {
-        'chain': [names.get(i, f'#{i}') for i in ids],
-        'active': names.get(active, f'#{active}' if active else ''),
+        'chain': [names.get(i, line(f'#{i}', 64)) for i in ids],
+        'active': names.get(active, line(f'#{active}', 64) if active else ''),
         'failover': state if state not in ('', 'default', 'ready') else '',
-        'reason': live.get('llm_failover_reason') or '',
-        'usage': [{**u, 'input': f'{pos_int(u.get("input_tokens")):,}', 'output': f'{pos_int(u.get("output_tokens")):,}'}
+        'reason': line(str(live.get('llm_failover_reason') or ''), 300),
+        'usage': [{**u, 'model': line(str(u.get('model') or ''), 80), 'input': f'{pos_int(u.get("input_tokens")):,}', 'output': f'{pos_int(u.get("output_tokens")):,}'}
                   for u in live.get('llm_usage') or [] if isinstance(u, dict)],
-        'usage_error': live.get('llm_usage_error') or '',
+        'usage_error': line(str(live.get('llm_usage_error') or ''), 300),
     }
 
 
@@ -205,6 +205,9 @@ def detail(request, pk):
         'can_answer': user.has_perm('runs.answer_question'),
         'paused': bool(live.get('paused')),
         'llm': _llm(run, live),
+        'planning': line(str(live.get('planning') or ''), 40),
+        'planning_reason': line(str(live.get('planning_reason') or ''), 300),
+        'artex_report': clean(run.artex_report),
         'last_error': line(run.last_error, 600),
     })
 

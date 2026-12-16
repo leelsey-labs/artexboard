@@ -123,7 +123,7 @@
     <table class="kv">
       <tr><th scope="row">ARTEX task</th><td class="id">{{ run.task_id|default:"not created yet" }}</td></tr>
       <tr><th scope="row">ARTEX version</th><td>{{ run.artex_version|default:"–" }}</td></tr>
-      {% if live.planning %}<tr><th scope="row">Planner</th><td>{{ live.planning }}{% if live.planning_reason %}: {{ live.planning_reason }}{% endif %}</td></tr>{% endif %}
+      {% if planning %}<tr><th scope="row">Planner</th><td>{{ planning }}{% if planning_reason %}: {{ planning_reason }}{% endif %}</td></tr>{% endif %}
       <tr><th scope="row">Last activity</th><td>{{ last_activity|ago }}</td></tr>
       <tr><th scope="row">Synced</th><td>{{ live.synced_at|ago }}</td></tr>
       <tr><th scope="row">Hosts</th><td>{{ run.hosts|join:", " }}</td></tr>
@@ -160,7 +160,7 @@
     <h2>Raw records</h2>
     <details class="raw"><summary>Task request as sent</summary><pre class="text">{{ request_json }}</pre></details>
     {% if outcome_json %}<details class="raw"><summary>Outcome</summary><pre class="text">{{ outcome_json }}</pre></details>{% endif %}
-    {% if run.artex_report %}<details class="raw"><summary>ARTEX’s own report</summary><pre class="text">{{ run.artex_report }}</pre></details>{% endif %}
+    {% if artex_report %}<details class="raw"><summary>ARTEX’s own report</summary><pre class="text">{{ artex_report }}</pre></details>{% endif %}
   </section>
 </div>
 </div>

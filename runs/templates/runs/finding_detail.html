@@ -60,7 +60,7 @@
     <h2>Evidence packages</h2>
     <ul class="items">
     {% for e in packages %}
-      <li><div class="grow">{{ e.verify|evidence }}<div class="muted">version {{ e.evidence_version }}, {{ e.size|filesizeformat }}, {{ e.fetched_at|ago }}</div><div class="id" title="{{ e.sha256 }}">{{ e.sha256|slice:":16" }}…</div>{% if e.verify_note %}<div class="muted">{{ e.verify_note|truncatechars:300 }}</div>{% endif %}</div></li>
+      <li><div class="grow">{{ e.verify|evidence }}<div class="muted">version {{ e.evidence_version }}, {{ e.size|filesizeformat }}, {{ e.fetched_at|ago }}</div><div class="id" title="{{ e.sha256 }}">{{ e.sha256|slice:":16" }}…</div>{% if e.verify_note %}<div class="muted">{{ e.verify_note|line:300 }}</div>{% endif %}</div></li>
     {% empty %}
       <li>{{ ""|evidence }} <span class="muted">A final report needs a verified package.</span></li>
     {% endfor %}

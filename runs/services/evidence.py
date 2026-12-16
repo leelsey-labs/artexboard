@@ -15,6 +15,8 @@ from pathlib import Path
 
 from django.conf import settings
 
+from core.text import line
+
 from ..models import EvidencePackage
 from .errors import ServiceError, VerifierError
 
@@ -144,7 +146,7 @@ def _failure_note(outcome, refusal, failures):
     if outcome:
         parts.append(str(outcome))
     if refusal:
-        parts.append(f'refused: {refusal}')
+        parts.append(f'refused: {line(str(refusal), 300)}')
     if failures:
         parts.append(f'{failures} failed check(s)')
     return '; '.join(parts)

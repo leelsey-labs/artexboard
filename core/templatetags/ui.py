@@ -4,9 +4,11 @@
 from django import template
 
 from core import ui
+from core.text import line
 
 register = template.Library()
 
+register.filter('line', line)
 register.filter('run_state', ui.run_state)
 register.filter('verification', ui.verification)
 register.filter('evidence', ui.evidence)

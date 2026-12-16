@@ -9,7 +9,7 @@ from django.urls import reverse
 
 from artex.fake import finding_dict
 from audit.log import OutcomeNotLogged
-from runs.models import CheckProfile, Finding
+from runs.models import CheckProfile, Finding, Run
 from reports.publish import publish
 from runs.services import start_run, sync
 from scheduler.models import Schedule
@@ -47,6 +47,18 @@ class AppPageTests(FakeArtexTestCase):
             r = self.client.get(reverse(name, args=args))
             self.assertEqual(r.status_code, 200, name)
             self.assertContains(r, 'class="topbar"', msg_prefix=name)
+
+    def test_artex_text_is_shown_inert(self):
+        bidi = 'ok\u202egnp.exe\x1b[31m'
+        run = self.start()
+        Run.objects.filter(pk=run.pk).update(artex_report=bidi, live={'planning': bidi, 'planning_reason': bidi,
+                                                                      'llm_active': bidi, 'llm_failover_reason': bidi})
+        f = Finding.objects.create(run=run, finding_id='1', data={'summary': bidi, 'evidence': bidi, 'report': bidi})
+        for page in (self.client.get(reverse('runs:detail', args=[run.pk])),
+                     self.client.get(reverse('runs:finding', args=[f.pk]))):
+            text = page.content.decode()
+            self.assertNotIn('\u202e', text)
+            self.assertNotIn('\x1b', text)
 
     def test_pages_need_a_signed_in_staff_account(self):
         url = reverse('runs:list')
