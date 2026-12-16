@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from artex.client import Client, check_version
+from artex.connection import current
 from audit.log import verify
 from core.text import line
 from scheduler.models import Schedule
@@ -20,13 +21,15 @@ class Command(BaseCommand):
 
     def handle(self, *args, **o):
         try:
+            conf = current()
+            self.stdout.write(f'connection: {conf.source} ({line(conf.url, 200) or "no address"})')
             h = Client.from_settings().health()
         except FAILURES as exc:
             fail(exc)
         version = h.get('version') or ''
         self.stdout.write(f'artex: reachable, version {line(version, 64) or "unknown"}')
         try:
-            check_version(h, list(settings.ARTEX_ALLOWED_VERSIONS))
+            check_version(h, list(conf.allowed))
             self.stdout.write('version gate: pass')
         except FAILURES as exc:
             self.stdout.write(f'version gate: FAIL ({exc})')

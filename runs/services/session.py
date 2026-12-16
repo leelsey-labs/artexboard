@@ -5,9 +5,8 @@
 
 from dataclasses import dataclass
 
-from django.conf import settings
-
 from artex.client import Client, check_version, valid_id
+from artex.connection import BOARD, current
 from audit.log import Log
 
 from ..models import RUN_KEY, Run
@@ -29,10 +28,12 @@ def writer(actor, client=None):
     """Connect, pass the version gate and open the audit log, in that order: the audit log is not touched for a
     server whose version is not allowed."""
     client = connect(client)
-    allowed = list(settings.ARTEX_ALLOWED_VERSIONS)
+    conf = current()
+    allowed = list(conf.allowed)
     if not allowed:
-        raise ServiceError('ARTEXBOARD_ALLOWED_VERSIONS is empty; run manage.py doctor to see the server version, '
-                           'then allow it')
+        raise ServiceError('no ARTEX version is allowed yet: allow it under ARTEX connection in the admin'
+                           if conf.source == BOARD else 'ARTEXBOARD_ALLOWED_VERSIONS is empty; run manage.py doctor '
+                           'to see the server version, then allow it')
     health = client.health()
     check_version(health, allowed)
     return Writer(client, Log(actor), health['version'])

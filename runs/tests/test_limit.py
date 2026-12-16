@@ -122,6 +122,13 @@ class LimitTests(FakeArtexTestCase):
         self.assertEqual(r.paused_seconds, 2400)
         self.assertEqual(deadline(r), self.now + dt.timedelta(minutes=100))
 
+    def test_another_servers_task_is_not_synced(self):
+        self.active_run()
+        self.fake.set_task(name='someone else')
+        with self.assertRaisesMessage(ServiceError, 'is not the task of run'):
+            sync(KEY, now=lambda: self.now)
+        self.assertEqual(Run.objects.get(key=KEY).live, {})
+
     def test_task_paused_before_it_ran_does_not_start_the_clock(self):
         self.active_run()
         r = self.sync_at(0, status='paused', paused=True, queued=False)

@@ -67,6 +67,11 @@ def sync(ref, *, client=None, verifier=None, refresh=False, now=None):
         return res
 
     task = client.get_task(run.task_id)
+    name = (run.request or {}).get('name') or ''
+    if name and task.get('name') != name:
+        # ARTEX cannot rename a task, so this is another server's task with the same id.
+        raise ServiceError(f'task {run.task_id} in ARTEX is not the task of run {run.key} (it is named '
+                           f'{line(str(task.get("name") or ""), 120)!r}); check the ARTEX address')
     goals = client.list_goals(run.task_id)
     pending = client.list_pending()
     acts, cursor = read_activity(client, run.task_id, run.activity_cursor)

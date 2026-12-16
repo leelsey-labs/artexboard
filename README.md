@@ -21,13 +21,13 @@ ARTEX is used unmodified and pinned to a version. artexboard never imports its c
 - **No auto-approval.** Every task is created with `turbo: false` and `target_gate: true`. A profile that omits either, or sets it otherwise, is rejected. ARTEX itself turns auto-approval on when `turbo` is omitted. A sync that sees either changed in ARTEX reports it and blocks a final report.
 - **Time limit required, and kept by the board.** Every profile needs `timeout_seconds > 0`. In ARTEX, 0 means no limit, and ARTEX lets anyone remove a running task's limit without reporting it. So the board keeps its own: the profile's limit plus extensions made here, counted like ARTEX's in running time only, from the first sync that sees the task running (time the board sees it paused is given back, so a pause shorter than a sync interval may go uncounted). Five minutes past it, the daemon pauses the task once and *Waiting on you* shows it; resuming it is an audited choice. When someone has removed ARTEX's own limit, *Extend* moves only the board's.
 - **Goal checked before sending.** The goal must be at least 80 bytes and name the target, mirroring ARTEX's own goal check.
-- **Version gate on writes.** Writes to ARTEX are refused unless the server version is listed in `ARTEXBOARD_ALLOWED_VERSIONS`. Reads (`sync`, `contract`) work without it.
+- **Version gate on writes.** Writes to ARTEX are refused unless the server version is on the allowed list (*ARTEX connection*, or `ARTEXBOARD_ALLOWED_VERSIONS` until an address is saved there). Reads (`sync`, `contract`) work without it.
 - **Audit before action.** Every write, triage and final report is recorded as an attempt and then its outcome. If the audit log cannot be written, the action does not run. Entries are hash-chained; `manage.py verify_audit_log` detects edited, removed, reordered or torn lines. ARTEX records every API decision under its single `ARTEX` account, so this log (with the admin user as actor) is the only record of who acted.
 - **Approvals pin what was approved.** Deciding looks the approval up first, refuses it if its input changed since it was shown, and records its tool, task and the SHA-256 of the exact input. An id that is no longer pending is refused.
 - **Engagement separation.** Every run belongs to one engagement. Search never crosses engagements and a report refuses a baseline from another one.
 - **LLM keys stay in ARTEX.** An API key typed on the LLM page goes straight to ARTEX, which stores it encrypted; artexboard keeps no copy and shows only ARTEX's hint (the last four characters). It is kept out of the database, the session, the audit log (which records only whether a key was replaced) and error reports, and removed from any ARTEX error that quotes it. Saving a profile sends back every field ARTEX reported, so a proxy, custom headers, prices or retry overrides set in ARTEX are kept.
 - **Failover crosses providers.** With failover on, ARTEX moves a task to the next profile when a provider fails or refuses on safety or content grounds, so a refused request can reach another provider. A check profile that pins its LLMs keeps its runs on those providers while *Also from pinned profiles* stays off. A pinned name ARTEX does not have stops the run before its task is created.
-- **Roles.** Django permissions: `start_run`, `control_run`, `decide_approval`, `answer_question`, `publish_report`, `manage_llm`, plus the model view/change permissions (finding triage needs `change_finding`). Give viewers only the view permissions.
+- **Roles.** Django permissions: `start_run`, `control_run`, `decide_approval`, `answer_question`, `publish_report`, `manage_llm`, `manage_connection`, plus the model view/change permissions (finding triage needs `change_finding`). Give viewers only the view permissions.
 - **Untrusted text stays inert.** Everything ARTEX reports was written from target-controlled data. The admin and terminal output escape it and strip control and bidi characters; Markdown puts it in code spans and fences longer than any backtick run inside; HTML escapes it and carries a strict Content-Security-Policy; search context wraps it in blocks marked with a random nonce.
 - **One writer per run.** Submission and answers take a short per-run lease instead of holding a database lock while ARTEX responds, so other work is never blocked. A second writer is refused at once; a crashed holder's lease expires after ten minutes.
 - **Session handling.** Redirects are never followed, so the session token cannot leave the configured origin. Plain `http` is accepted only for loopback addresses unless you opt in explicitly.
@@ -51,13 +51,13 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Edit `.env`: set `ARTEXBOARD_SECRET_KEY`, and for ARTEX `ARTEXBOARD_ARTEX_URL`, `ARTEXBOARD_ARTEX_PASSWORD` and `ARTEXBOARD_ALLOWED_VERSIONS`. On a development machine also set `ARTEXBOARD_DEBUG=true`; otherwise HTTPS is enforced and `runserver` redirects to it. Settings read `.env` from the project folder, and variables already set in the environment take precedence.
+Edit `.env`: set `ARTEXBOARD_SECRET_KEY`. Connect ARTEX after signing in, under *ARTEX connection* (`ARTEXBOARD_ARTEX_URL`, `_PASSWORD` and `ARTEXBOARD_ALLOWED_VERSIONS` still work until an address is saved there). On a development machine also set `ARTEXBOARD_DEBUG=true`; otherwise HTTPS is enforced and `runserver` redirects to it. Settings read `.env` from the project folder, and variables already set in the environment take precedence.
 
 ```sh
 venv/bin/python manage.py migrate
 venv/bin/python manage.py loaddata web-api-baseline   # example check profile
 venv/bin/python manage.py createsuperuser
-venv/bin/python manage.py doctor                      # ARTEX version, gate, audit chain
+venv/bin/python manage.py doctor                      # ARTEX connection, version, gate, audit chain
 venv/bin/python manage.py runserver                   # http://127.0.0.1:8000/
 ```
 
@@ -80,6 +80,7 @@ In the admin (`/admin/`):
 - **Findings**: revisions, evidence packages with verification status, and *Triage* (CVSS v3.1 vector, CWE, OWASP, exclusion, note).
 - **Reports**: download links; files are checked against their recorded SHA-256 before they are served.
 - **LLM profiles**: the profiles in failover order with their health, *Test* (one short request, billed by the provider), *Make active*, *Clear failures*, *Change*, *Delete* and the failover switches. Needs `view_profile` to read and `manage_llm` to change. Proxies and custom headers are still set in ARTEX.
+- **ARTEX connection**: the address, whether ARTEX has a password and the board has it, and the allowed versions. *Set up ARTEX* takes the one-time setup token from a new ARTEX's log (`docker compose logs artex | grep "Setup token"`) and sets its password, one the board makes unless you enter your own. *Allow* a running version only after its responses match the board's spec. The password is kept in `data/artex-secret.json` (mode 600, never in the database or the audit log) and is only sent to the address it was saved for; a new address needs the password again (enter it with the address) and starts with no allowed versions. Needs `view_connection` to read and `manage_connection` to change. Starting ARTEX stays on its host.
 - **Check profiles** and **Schedules**: edited as records. A profile version that has run becomes read-only; use *Save as new* with a higher version.
 - **Search** (`/search/`): findings of one engagement, with a context mode for language models.
 - **Account security** (link in the header): authenticator, recovery codes, password, single sign-on link and recent sign-in activity, including refused attempts against your username. Replacing the authenticator or making new recovery codes asks for your current password.

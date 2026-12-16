@@ -33,6 +33,7 @@ class FakeArtexTestCase(TestCase):
 
     def configure(self, versions=None, **extra):
         values = {**self.fake.settings(versions), 'AUDIT_LOG': self.audit_path, 'DATA_DIR': self.tmp / 'data',
+                  'ARTEX_SECRET_FILE': self.tmp / 'artex-secret.json',
                   'EVIDENCE_VERIFIER': '', **extra}
         cm = override_settings(**values)
         cm.enable()

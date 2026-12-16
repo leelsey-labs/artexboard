@@ -10,6 +10,7 @@ import time
 from django.utils import timezone
 
 from artex.client import ArtexError
+from artex.connection import current
 from audit.log import AuditError
 from runs.models import Run
 from runs.services import ServiceError, guard_text, needs_submit, start_run, submit, sync, writer
@@ -30,7 +31,7 @@ class Daemon:
             raise ValueError('daemon: tick, sync interval and grace must be positive')
         self.actor, self.out, self.now = actor, out, now
         self.tick, self.sync_every, self.grace = tick, dt.timedelta(seconds=sync_every), dt.timedelta(seconds=grace)
-        self.client = connect(client)
+        self._fixed, self._client, self._conf = client, None, None
         self._gate_was_ok = None
         self._limit_warned = set()
 
@@ -41,6 +42,12 @@ class Daemon:
 
     def once(self):
         now = self.now()
+        try:
+            self.client = self._connect()
+        except _FAILURES as exc:
+            self._gate_changed(False, exc)
+            metrics.record_tick(False, now)
+            return
         w = self._gate()
         if w is not None:
             self._fire_schedules(w, now)
@@ -49,16 +56,27 @@ class Daemon:
         self._enforce_limits(w, now)
         metrics.record_tick(w is not None, now)
 
+    def _connect(self):
+        """The client for the connection in use, kept while it stays the same: it can change in the admin."""
+        if self._fixed is not None:
+            return connect(self._fixed)
+        conf = current()
+        if self._client is None or conf != self._conf:
+            self._client, self._conf = connect(), conf
+        return self._client
+
     def _gate(self):
         try:
             w, err = writer(self.actor, self.client), None
         except _FAILURES as exc:
             w, err = None, exc
-        ok = w is not None
+        self._gate_changed(w is not None, err)
+        return w
+
+    def _gate_changed(self, ok, err):
         if self._gate_was_ok != ok:
             self._log('writes enabled: version gate passed' if ok else f'writes paused: {err}')
             self._gate_was_ok = ok
-        return w
 
     def _fire_schedules(self, w, now):
         for s in Schedule.objects.filter(enabled=True).select_related('profile'):

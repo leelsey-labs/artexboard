@@ -174,19 +174,23 @@ def normalise_finding(d):
 def parse_origin(raw, allow_insecure=False):
     """An origin only. Plain http is allowed for loopback hosts; anywhere else it needs an explicit opt-in."""
     if not raw:
-        raise ArtexError('ARTEXBOARD_ARTEX_URL is not set')
-    u = urllib.parse.urlsplit(raw)
+        raise ArtexError('the ARTEX address is not set')
+    try:
+        u = urllib.parse.urlsplit(raw)
+        host = u.hostname
+    except ValueError:
+        raise ArtexError('ARTEX address: not a valid URL') from None
     if u.scheme not in ('http', 'https'):
-        raise ArtexError('ARTEXBOARD_ARTEX_URL: scheme must be http or https')
-    if not u.hostname:
-        raise ArtexError('ARTEXBOARD_ARTEX_URL: host is missing')
+        raise ArtexError('ARTEX address: scheme must be http or https')
+    if not host:
+        raise ArtexError('ARTEX address: host is missing')
     if u.username or u.password:
-        raise ArtexError('ARTEXBOARD_ARTEX_URL: credentials must not be embedded in the URL')
+        raise ArtexError('ARTEX address: credentials must not be embedded in the URL')
     if u.path not in ('', '/') or u.query or u.fragment:
-        raise ArtexError('ARTEXBOARD_ARTEX_URL: must be an origin such as http://127.0.0.1:8787')
-    if u.scheme == 'http' and not is_loopback(u.hostname) and not allow_insecure:
-        raise ArtexError('ARTEXBOARD_ARTEX_URL: plain http to a non-loopback host sends the session token in '
-                         'clear; use https or set ARTEXBOARD_ALLOW_INSECURE_HTTP=true')
+        raise ArtexError('ARTEX address: must be an origin such as http://127.0.0.1:8787')
+    if u.scheme == 'http' and not is_loopback(host) and not allow_insecure:
+        raise ArtexError('ARTEX address: plain http to a non-loopback host sends the session token in clear; use '
+                         'https or set ARTEXBOARD_ALLOW_INSECURE_HTTP=true')
     return f'{u.scheme}://{u.netloc}'
 
 
@@ -194,8 +198,7 @@ class Client:
     """One ARTEX session. Safe for use from several threads."""
 
     def __init__(self, origin, password, timeout=TIMEOUT, now=time.monotonic):
-        if not password:
-            raise ArtexError('artex: password is required')
+        """password may be empty for the calls that need no session (auth_status)."""
         self.origin = origin.rstrip('/')
         self._password = password
         self._timeout = timeout
@@ -207,11 +210,16 @@ class Client:
 
     @classmethod
     def from_settings(cls):
+        """A client for the connection the board uses now: the one saved in the admin, else the environment's."""
         from django.conf import settings
-        origin = parse_origin(settings.ARTEX_URL, settings.ARTEX_ALLOW_INSECURE_HTTP)
-        if not settings.ARTEX_PASSWORD:
-            raise ArtexError('ARTEXBOARD_ARTEX_PASSWORD is not set')
-        return cls(origin, settings.ARTEX_PASSWORD)
+
+        from .connection import BOARD, current
+        conf = current()
+        origin = parse_origin(conf.url, settings.ARTEX_ALLOW_INSECURE_HTTP)
+        if not conf.password:
+            raise ArtexError('no ARTEX password is saved: set it under ARTEX connection in the admin'
+                             if conf.source == BOARD else 'ARTEXBOARD_ARTEX_PASSWORD is not set')
+        return cls(origin, conf.password)
 
     # transport
 
@@ -261,6 +269,8 @@ class Client:
         with self._lock:
             if self._token and self._now() - self._issued < TOKEN_RENEW_AFTER:
                 return self._token
+            if not self._password:
+                raise ArtexError('artex: password is required')
             resp, path = self._open('POST', ['auth', 'login'], body={'username': USERNAME, 'password': self._password})
             data = self._read(resp, path, MAX_ERROR)
             self._check('POST', path, resp.status, data)
@@ -272,6 +282,31 @@ class Client:
                 raise ArtexError('artex: login returned no token')
             self._token, self._issued = token, self._now()
             return token
+
+    def _public(self, method, segs, body=None):
+        """A call that needs no session."""
+        resp, path = self._open(method, segs, body=body)
+        data = self._read(resp, path, MAX_ERROR)
+        self._check(method, path, resp.status, data)
+        try:
+            out = json.loads(data)
+        except ValueError:
+            raise ArtexError(f'artex: {path}: response is not JSON') from None
+        if not isinstance(out, dict):
+            raise ArtexError(f'artex: {path}: response is not an object')
+        return out
+
+    def auth_status(self):
+        """Whether ARTEX has its password yet."""
+        return self._public('GET', ['auth', 'status']).get('initialized') is True
+
+    def initialise(self, setup_token):
+        """Give a new ARTEX this client's password, with the one-time setup token from its log."""
+        token = self._public('POST', ['auth', 'init'], {'password': self._password, 'setup_token': setup_token}
+                             ).get('token')
+        if isinstance(token, str) and token:
+            with self._lock:
+                self._token, self._issued = token, self._now()
 
     def reset_session(self):
         with self._lock:

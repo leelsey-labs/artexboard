@@ -1,0 +1,52 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "admin/base_site.html" %}
+{% load ui %}
+
+{% block breadcrumbs %}<ol class="breadcrumbs"><li><a href="{% url 'admin:index' %}">Home</a></li>
+<li aria-current="page">ARTEX connection</li></ol>{% endblock %}
+
+{% block content %}
+<div id="content-main">
+<p class="ab-note">{% if board %}The board uses the address, password and allowed versions saved here.{% else %}The board uses ARTEXBOARD_ARTEX_URL, _PASSWORD and _ALLOWED_VERSIONS from its environment until an address is saved here.{% endif %} Starting ARTEX and reading its setup token from its log stay on the host.</p>
+
+<section class="ab-panel" aria-labelledby="conn-title">
+  <h2 id="conn-title">Connection</h2>
+  <dl class="ab-facts ab-panel-body">
+    <dt>Address</dt><dd>{% if st.url %}<span class="ab-id">{{ st.url }}</span>{% else %}<span class="ab-quiet">not set</span>{% endif %} <span class="ab-quiet">from the {{ st.source }}</span></dd>
+    <dt>ARTEX</dt><dd>{% if not st.url %}<span class="ab-quiet">–</span>{% elif st.initialised %}{{ "has a password"|badge:"green" }}{% elif st.initialised is False %}{{ "needs setting up"|badge:"amber" }}{% elif st.checked and not st.reachable %}{{ "not reached"|badge:"red" }}{% else %}<span class="ab-quiet">not checked</span>{% endif %}</dd>
+    <dt>Password</dt><dd>{% if st.signed_in is False %}{{ "refused by ARTEX"|badge:"red" }}{% elif st.password %}{{ "saved"|badge:"green" }}{% else %}{{ "none saved"|badge:"amber" }}{% if st.saved_for %} <span class="ab-quiet">one is saved for {{ st.saved_for }}</span>{% endif %}{% endif %}</dd>
+    {% if st.error %}<dt>Problem</dt><dd class="ab-audit-error">{{ st.error }}</dd>{% endif %}
+    <dt>Version</dt><dd>{% if st.version %}<span class="ab-id">{{ st.version }}</span> {% if version_allowed %}{{ "writes allowed"|badge:"green" }}{% else %}{{ "writes not allowed"|badge:"amber" }}{% endif %}{% else %}<span class="ab-quiet">shown once the board can sign in</span>{% endif %}</dd>
+    {% if row %}<dt>Changed</dt><dd>{{ row.updated_at|ago }}{% if row.updated_by %} by {{ row.updated_by }}{% endif %}</dd>{% endif %}
+  </dl>
+  {% if can_manage %}
+  <div class="ab-panel-body ab-actions is-inline">
+    <a class="ab-btn{% if not board %} is-primary{% endif %}" href="{% url 'admin:artex_connection_address' %}">{% if board %}Change address{% else %}Save an address here{% endif %}</a>
+    {% if board and st.initialised is False %}<a class="ab-btn is-primary" href="{% url 'admin:artex_connection_init' %}">Set up ARTEX</a>{% endif %}
+    {% if board and st.initialised is not False %}<a class="ab-btn" href="{% url 'admin:artex_connection_password' %}">Save password</a>{% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<section class="ab-panel" aria-labelledby="ver-title">
+  <h2 id="ver-title">Allowed versions</h2>
+  <div class="ab-panel-body"><p class="ab-note">The board writes to ARTEX only while it reports one of these versions. Allow a version once its responses match the board's spec.</p></div>
+  <table>
+    <thead><tr><th scope="col">Version</th>{% if can_manage and board %}<th scope="col"><span class="ab-hidden">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for v in st.allowed %}
+    <tr><td><span class="ab-id">{{ v }}</span>{% if v == st.version %} {{ "running"|badge:"green" }}{% endif %}</td>
+      {% if can_manage and board %}<td><form method="post" action="{% url 'admin:artex_connection_versions' %}" class="ab-actions is-inline">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="version" value="{{ v }}"><button class="ab-btn is-danger">Remove</button></form></td>{% endif %}</tr>
+    {% empty %}
+    <tr><td colspan="2" class="ab-quiet">None yet, so the board only reads from ARTEX.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if can_manage and board and st.version and not version_allowed %}
+<form method="post" action="{% url 'admin:artex_connection_versions' %}" class="ab-actions">{% csrf_token %}<input type="hidden" name="action" value="allow">
+  <button class="ab-btn is-primary" title="Checks ARTEX's responses against the board's spec first">Allow {{ st.version }}</button></form>
+{% endif %}
+</div>
+{% endblock %}

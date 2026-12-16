@@ -22,6 +22,7 @@ from artex.client import Client
 from artex.fake_llm import FakeLLM
 
 PASSWORD = 'test-password'
+SETUP_TOKEN = 'setup-token-0123'
 VERSION = '0.7.2'
 TASK_ID = '42'
 
@@ -93,6 +94,7 @@ def evidence_bytes(finding_id, version):
 class FakeArtex:
     def __init__(self, password=PASSWORD, version=VERSION):
         self.password = password
+        self.setup_token = SETUP_TOKEN
         self.version = version
         self.overrides = {}
         self._mu = threading.RLock()
@@ -258,6 +260,10 @@ class FakeArtex:
         try:
             if route == 'POST /api/auth/login':
                 result = self._login(req)
+            elif route == 'GET /api/auth/status':
+                result = 200, {'initialized': bool(self.password)}
+            elif route == 'POST /api/auth/init':
+                result = self._init(req)
             else:
                 authed = self._authed(h.headers.get('Authorization') or '')
                 if route == 'GET /api/health' and not authed:
@@ -342,8 +348,25 @@ class FakeArtex:
     def _login(self, req):
         body = req.json()
         if not isinstance(body, dict) or body.get('username') != 'ARTEX' or body.get('password') != self.password:
-            return 401, {'error': 'invalid credentials'}
+            return 401, {'error': 'Incorrect username or password'}
         with self._mu:
+            self._logins += 1
+            token = f'tok-{self._logins}'
+            self._tokens.add(token)
+        return 200, {'token': token}
+
+    def _init(self, req):
+        body = req.json()
+        body = body if isinstance(body, dict) else {}
+        with self._mu:
+            if self.password:
+                return 403, {'error': 'Password is already set'}
+            if body.get('setup_token') != self.setup_token:
+                return 403, {'error': 'Invalid setup token'}
+            pw = body.get('password')
+            if not isinstance(pw, str) or len(pw) < 12 or len(pw.encode()) > 72:
+                return 400, {'error': 'invalid password'}
+            self.password = pw
             self._logins += 1
             token = f'tok-{self._logins}'
             self._tokens.add(token)
