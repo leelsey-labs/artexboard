@@ -11,13 +11,12 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from accounts.account import confirmed
 from core.access import member, need
 from core.pages import form_page
 from core.text import clean
 
-from ..forms import Plain, WeakenForm, text_field
-from ..pages import VIEW, WEAKEN, WEAKEN_NOTE, act, live, may, perm, render, tidy, weaken_page
+from ..forms import Plain, text_field
+from ..pages import VIEW, act, guarded_page, live, may, perm, render, tidy, weaken_page
 from ..services import tasks as svc
 
 MANAGE = perm('manage_tasks')
@@ -214,28 +213,14 @@ def intent_cancel(request, task_id, intent_id):
 
 
 def _widen_page(request, task_id, form_class, title, apply, done):
-    """Scope rows and allow rules. Inside a run's engagement they are checked and applied; for a task no run owns
-    the same form also asks for a reason and the password, as every guardrail change does."""
+    """Scope rows and allow rules. Inside a run's engagement the service checks them against it; for a task no run
+    owns they are a guardrail change."""
     need(request, MANAGE)
-    if svc.owner(task_id) is not None:
-        form = form_class(request.POST or None)
-        if request.method == 'POST' and form.is_valid():
-            return act(request, lambda who: apply(who, form.cleaned_data, ''), done, _back(task_id))
-        return form_page(request, form, title, subject=f'Task {task_id}', back=_back(task_id), submit='Save',
-                         intro='Checked against the engagement of the run that owns this task.')
-    need(request, WEAKEN)
-    combined = type('Widen', (WeakenForm, form_class), {})
-    form, error = combined(request.user, request.POST or None), ''
-    if request.method == 'POST':
-        ok, form, error = confirmed(request, form)
-        if ok:
-            c = form.cleaned_data
-            return act(request, lambda who: apply(who, c, c['reason']), done, _back(task_id))
-    if error:
-        form.add_error(None, error)
-    return form_page(request, form, title, subject=f'Task {task_id}', back=_back(task_id), danger=True,
-                     submit='Confirm and make the change', status=429 if error else 200,
-                     intro='No board run owns this task, so no engagement bounds it. ' + WEAKEN_NOTE)
+    owned = svc.owner(task_id) is not None
+    return guarded_page(request, title, _back(task_id), form_class, apply, lambda _: not owned, done=done,
+                        facts=[('Task', task_id)],
+                        intro='Checked against the engagement of the run that owns this task.' if owned else
+                        'No board run owns this task, so no engagement bounds it.')
 
 
 @member

@@ -99,3 +99,30 @@ def json_page(request, title, back, initial, apply, done, *, kind=dict, intro=''
         except FAILURES as exc:
             form.add_error(None, line(str(exc), 512))
     return form_page(request, form, title, subject='Console', back=back, submit='Save', intro=intro)
+
+
+def guarded_page(request, title, back, form_class, apply, loosens, *, initial=None, form_kwargs=None, intro='',
+                 facts=None, done='Saved.'):
+    """A change that may loosen a guardrail. loosens(cleaned) decides from what was entered; when it does, the same
+    form comes back asking for a reason and the password. apply(actor, cleaned, reason) makes the change."""
+    kw = form_kwargs or {}
+    form = form_class(request.POST or None, initial=initial, **kw)
+    if request.method != 'POST' or not form.is_valid():
+        return form_page(request, form, title, subject='Console', back=back, intro=intro, facts=facts, submit='Save')
+    data = form.cleaned_data
+    if not loosens(data):
+        return act(request, lambda who: apply(who, data, ''), done, back)
+    need(request, WEAKEN)
+    combined = type('Guarded', (WeakenForm, form_class), {})
+    if 'reason' not in request.POST:
+        values = {k: request.POST.get(k) for k in form.fields}
+        return form_page(request, combined(request.user, initial=values, **kw), title, subject='Console', back=back,
+                         intro=WEAKEN_NOTE, facts=facts, submit='Confirm and make the change', danger=True)
+    full, error = combined(request.user, request.POST, **kw), ''
+    ok, full, error = confirmed(request, full)
+    if ok:
+        return act(request, lambda who: apply(who, full.cleaned_data, full.cleaned_data['reason']), done, back)
+    if error:
+        full.add_error(None, error)
+    return form_page(request, full, title, subject='Console', back=back, intro=WEAKEN_NOTE, facts=facts,
+                     submit='Confirm and make the change', danger=True, status=429 if error else 200)

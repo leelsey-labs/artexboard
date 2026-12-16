@@ -7,7 +7,7 @@
       <{{ h|default:"h2" }}>{{ p.tool|default:"unknown tool" }} <span class="muted small">{{ p.agent }}</span></{{ h|default:"h2" }}>
       <p class="muted small">{% if p.run and not back %}Run <a class="id" href="{% url 'runs:detail' p.run.pk %}">{{ p.run.key }}</a> for {{ p.run.engagement }}, {% endif %}task {{ p.task_id }}, approval {{ p.id }}, held {{ p.created|ago }}</p>
     </div>
-    <div>{{ p.risk|risk }}{% if p.score is not None %} <span class="muted small">score <span class="num">{{ p.score }}</span> of 100</span>{% endif %}</div>
+    <div>{% if bulk %}<label class="check-hit"><input type="checkbox" form="bulk-decide" name="pick" value="{{ p.id }}:{{ p.sha }}{% if not p.reviewable %}:deny-only{% endif %}" aria-label="Select approval {{ p.id }}"></label> {% endif %}{{ p.risk|risk }}{% if p.score is not None %} <span class="muted small">score <span class="num">{{ p.score }}</span> of 100</span>{% endif %}</div>
   </div>
   {% if p.reasons %}<div class="list-inline">{% for r in p.reasons %}{{ r|badge:"quiet" }}{% endfor %}</div>{% endif %}
   <pre class="text" aria-label="Tool input">{{ p.input }}</pre>

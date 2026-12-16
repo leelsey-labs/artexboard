@@ -70,9 +70,9 @@ class RunOwnedTaskTests(ConsoleTestCase):
 
     def test_allow_rule_outside_the_engagement_is_refused(self):
         seen = self.stub('POST /api/tasks/42/intercept-rules', {'id': 1})
-        self.client.post(self.url('rule_add', '42'), {'action': 'allow', 'kind': 'exact_domain',
+        self.client.post(self.url('task_rule_add', '42'), {'action': 'allow', 'kind': 'exact_domain',
                                                       'pattern': 'evil.test', 'note': ''})
-        self.client.post(self.url('rule_add', '42'), {'action': 'block', 'kind': 'exact_domain',
+        self.client.post(self.url('task_rule_add', '42'), {'action': 'block', 'kind': 'exact_domain',
                                                       'pattern': 'evil.test', 'note': ''})
         self.assertEqual([s['action'] for s in seen], ['block'])
 

@@ -7,8 +7,10 @@ the page can only be denied here."""
 import json
 
 from django.contrib import messages
+from django.http import Http404
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
+from django.views.decorators.http import require_POST
 
 from core.access import member
 from core.pages import stamp
@@ -85,3 +87,36 @@ def approvals(request):
         'pending': pending, 'error': error, 'title': 'Approvals',
         'can_decide': request.user.has_perm('runs.decide_approval'),
         'stamp': stamp([(p['id'], p['sha']) for p in pending], bool(error))})
+
+
+MAX_BULK_DECIDE = 100
+
+
+@member
+@require_POST
+def bulk_decide(request):
+    """Decide several held calls, each pinned to the input hash shown on the page. A call too long to review is
+    only ever denied."""
+    need(request, 'decide_approval')
+    decision = request.POST.get('decision')
+    if decision not in ('allow', 'deny'):
+        raise Http404('no such decision')
+    picks = request.POST.getlist('pick')[:MAX_BULK_DECIDE]
+    done = skipped = 0
+    for pick in picks:
+        aid, _, rest = pick.partition(':')
+        sha, _, flag = rest.partition(':')
+        if decision == 'allow' and flag == 'deny-only':
+            skipped += 1
+            continue
+        try:
+            services.decide(actor(request), aid, decision, expected_sha256=sha)
+            done += 1
+        except FAILURES as exc:
+            fail(request, exc, f'approval {line(aid, 20)}: ')
+    if done:
+        messages.success(request, f'{"Allowed" if decision == "allow" else "Denied"} {done} call(s).')
+    if skipped:
+        messages.warning(request, f'Skipped {skipped} call(s) too long to review here; deny them or decide them one '
+                                  'by one.')
+    return redirect('runs:approvals')

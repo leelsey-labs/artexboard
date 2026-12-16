@@ -67,7 +67,7 @@
   <h2>Intercept rules</h2>
   <ul class="items">{% for r in rules %}<li>{{ r.action|badge }} {{ r.kind }} <span class="id">{{ r.pattern }}</span>{% if not r.enabled %} {{ "off"|badge }}{% endif %}{% if r.note %} <span class="muted small">{{ r.note }}</span>{% endif %}{% if can_manage and not r.builtin %} <form method="post" action="{% url 'console:task_do' task_id 'rule-delete' %}" class="inline-form" data-confirm="Delete this rule?">{% csrf_token %}<input type="hidden" name="id" value="{{ r.id }}"><button class="link small">Delete</button></form>{% endif %}</li>
   {% empty %}<li class="muted">No task rules.</li>{% endfor %}</ul>
-  {% if can_manage %}<a class="btn light small" href="{% url 'console:rule_add' task_id %}">Add a rule…</a>{% endif %}
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:task_rule_add' task_id %}">Add a rule…</a>{% endif %}
 </section>
 </div>
 

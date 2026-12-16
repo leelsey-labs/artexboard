@@ -1,0 +1,30 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Approval history</h1><p class="subtitle">Every held call and who or what decided it.</p></div></div>
+{% include "console/nav.html" %}
+<form method="get" class="filters inline-fields">
+  <label for="f-task" class="sr-only">Task</label><input id="f-task" name="task" value="{{ task }}" placeholder="Task id" inputmode="numeric">
+  <label for="f-status" class="sr-only">Status</label><select id="f-status" name="status"><option value="">Any status</option>{% for s in statuses %}<option{% if s == status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+  <label for="f-source" class="sr-only">Source</label><select id="f-source" name="source"><option value="">Any source</option>{% for s in sources %}<option{% if s == source %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+  <label for="f-by" class="sr-only">Decided by</label><select id="f-by" name="by"><option value="">Anyone</option>{% for s in deciders %}<option{% if s == by %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+  <button class="btn light small">Filter</button>
+</form>
+{% if error %}<p class="form-errors" role="alert">Could not read the history: {{ error }}</p>{% endif %}
+<section class="card">
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr><th scope="col">Call</th><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Decided by</th><th scope="col">When</th></tr></thead>
+    <tbody>{% for i in items %}<tr><td data-label="Call"><span class="id">#{{ i.id }}</span> {{ i.tool_name }} <span class="muted small">{{ i.agent_name }}</span>{% if i.reason %}<div class="muted small">{{ i.reason }}</div>{% endif %}
+      {% if can_weaken and i.status == "pending" and i.tool_name == "Bash" %}<div><a class="small" href="{% url 'console:always_allow' i.id %}">Always allow this command…</a></div>{% endif %}</td>
+      <td data-label="Task">{% if i.task_id %}<a class="id" href="{% url 'console:task' i.task_id %}">#{{ i.task_id }}</a>{% endif %}</td>
+      <td data-label="Status">{% if i.status == "allowed" %}{{ i.status|badge:"green" }}{% elif i.status == "denied" %}{{ i.status|badge:"red" }}{% else %}{{ i.status|badge }}{% endif %}</td>
+      <td data-label="Decided by">{{ i.decided_by }}{% if i.decision_source %} <span class="muted small">({{ i.decision_source }})</span>{% endif %}</td>
+      <td data-label="When">{{ i.decided_at|default:i.created_at }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="empty">Nothing matches.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if page > 1 or more %}<nav class="pagination">{% if page > 1 %}<a href="?task={{ task|urlencode }}&status={{ status }}&source={{ source }}&by={{ by }}&page={{ page|add:-1 }}">Newer</a>{% endif %} {% if more %}<a href="?task={{ task|urlencode }}&status={{ status }}&source={{ source }}&by={{ by }}&page={{ page|add:1 }}">Older</a>{% endif %}</nav>{% endif %}
+</section>
+{% endblock %}

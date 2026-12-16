@@ -24,6 +24,7 @@ urlpatterns = [
     path('runs/<int:pk>/traffic/capture/', traffic.capture, name='har_capture'),
     path('runs/<int:pk>/traffic/<int:cid>/', traffic.download, name='har_download'),
     path('approvals/', approvals.approvals, name='approvals'),
+    path('approvals/bulk/', approvals.bulk_decide, name='approvals_bulk'),
     path('questions/', records.question_list, name='questions'),
     path('questions/<int:pk>/answer/', records.answer, name='answer'),
     path('findings/', records.finding_list, name='findings'),

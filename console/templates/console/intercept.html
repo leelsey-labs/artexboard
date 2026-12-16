@@ -1,0 +1,58 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Approvals and intercept</h1><p class="subtitle">What ARTEX holds for a person, what it lets through by itself, and why.</p></div>
+  <div class="actions"><a class="btn light" href="{% url 'runs:approvals' %}">Waiting now</a><a class="btn light" href="{% url 'console:history' %}">History</a></div>
+</div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read ARTEX: {{ error }}</p>{% else %}
+{% if posture.ungated_unfinished_tasks or posture.turbo_unfinished_tasks %}<p class="form-errors" role="alert">{{ posture.ungated_unfinished_tasks|default:0 }} unfinished task(s) without the target gate, {{ posture.turbo_unfinished_tasks|default:0 }} with turbo on.</p>{% endif %}
+
+<section class="card">
+  <h2>Approval rules</h2>
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr><th scope="col">Priority</th><th scope="col">Rule</th><th scope="col">Matches</th><th scope="col">Action</th><th scope="col">Timeout</th>{% if can_manage %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>{% for r in rules %}<tr><td data-label="Priority" class="num">{{ r.priority }}</td><td data-label="Rule">{{ r.name }}{% if not r.enabled %} {{ "off"|badge }}{% endif %}{% if r.message %}<div class="muted small">{{ r.message }}</div>{% endif %}</td>
+      <td data-label="Matches">{{ r.match_target }} {{ r.match_type }} <span class="id">{{ r.pattern|truncatechars:120 }}</span></td>
+      <td data-label="Action">{% if r.action == "allow" %}{{ "allow"|badge:"red" }}{% else %}{{ r.action|badge }}{% endif %}</td>
+      <td data-label="Timeout">{% if r.timeout_enabled %}{{ r.timeout_seconds }} s, then {% if r.timeout_action == "allow" %}{{ "allow"|badge:"red" }}{% else %}{{ r.timeout_action }}{% endif %}{% else %}<span class="muted">waits</span>{% endif %}</td>
+      {% if can_manage %}<td data-label="Actions"><a class="small" href="{% url 'console:rule_edit' r.id %}">Edit</a> · <a class="small" href="{% url 'console:rule_action' r.id r.enabled|yesno:'disable,enable' %}">{{ r.enabled|yesno:"Disable,Enable" }}</a> · <a class="small" href="{% url 'console:rule_action' r.id 'delete' %}">Delete</a></td>{% endif %}</tr>
+    {% empty %}<tr><td colspan="6" class="empty">No rules: every call is held for a person.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:rule_add' %}">Add a rule</a>{% endif %}
+</section>
+
+<div class="grid">
+<section class="card">
+  <h2>Model judge</h2>
+  <p>{% if judge.enabled %}{{ "on"|badge:"amber" }} {{ judge.mode }}; on failure {{ judge.fail_action }}, unanswered asks {{ judge.ask_timeout_action }}{% else %}{{ "off"|badge:"green" }} a person decides{% endif %}</p>
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:judge' %}">Change</a>{% endif %}
+</section>
+<section class="card">
+  <h2>Tools that need approval</h2>
+  <p>{% for t in tools %}<span class="id">{{ t }}</span>{% if not forloop.last %}, {% endif %}{% empty %}<span class="danger-text">none: every tool runs without approval</span>{% endfor %}</p>
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:tools' %}">Change</a>{% endif %}
+</section>
+</div>
+
+<section class="card">
+  <h2>Target gate exemptions</h2>
+  <ul class="items">{% for e in exemptions.exemptions %}<li><span class="id">{{ e.host }}:{{ e.port }}</span>{% if e.note %} <span class="muted small">{{ e.note }}</span>{% endif %}</li>{% empty %}<li class="muted">None.</li>{% endfor %}
+  {% for e in exemptions.derived %}<li><span class="id">{{ e.host }}:{{ e.port }}</span> <span class="muted small">from ARTEX’s configuration</span></li>{% endfor %}</ul>
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:exemptions' %}">Change</a>{% endif %}
+  {% if history %}<details><summary class="small">Changes</summary><ul class="items small">{% for h in history %}<li>{{ h.changed_at }} by {{ h.changed_by }}</li>{% endfor %}</ul></details>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Blocked assets</h2>
+  <ul class="items">{% for a in assets %}<li>{{ a.kind }} <span class="id">{{ a.pattern }}</span>{% if not a.enabled %} {{ "off"|badge }}{% endif %}{% if a.builtin %} {{ "built in"|badge }}{% endif %}{% if a.note %} <span class="muted small">{{ a.note }}</span>{% endif %}
+    {% if can_manage and not a.builtin %} <a class="small" href="{% url 'console:asset_rule_edit' a.id %}">Edit</a> · <a class="small" href="{% url 'console:asset_rule_action' a.id a.enabled|yesno:'disable,enable' %}">{{ a.enabled|yesno:"Disable,Enable" }}</a> · <a class="small" href="{% url 'console:asset_rule_action' a.id 'delete' %}">Delete</a>{% endif %}</li>
+  {% empty %}<li class="muted">None.</li>{% endfor %}</ul>
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:asset_rule_add' %}">Block an asset</a>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
