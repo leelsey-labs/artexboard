@@ -23,6 +23,7 @@ from . import storage
 from .forms import EngagementForm
 from .models import Engagement
 from .policy import window_problem
+from .trend import trend
 
 VIEW = 'engagements.view_engagement'
 
@@ -72,7 +73,8 @@ def detail(request, pk):
     return TemplateResponse(request, 'engagements/detail.html', {
         'title': e.name, 'e': e, 'status': label, 'tone': tone, 'problem': problem, 'runs': runs[:25],
         'run_count': runs.count(), 'severities': severities, 'scope': pretty(e.scope),
-        'exclusions': pretty(e.exclusions), 'can_change': request.user.has_perm('engagements.change_engagement')})
+        'exclusions': pretty(e.exclusions), 'can_change': request.user.has_perm('engagements.change_engagement'),
+        'trend': trend(e.slug)})
 
 
 def _save(request, form, action):

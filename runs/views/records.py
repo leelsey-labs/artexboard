@@ -10,6 +10,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
+from django.utils import timezone
 
 from core import ui
 from core.access import member
@@ -20,6 +21,7 @@ from .. import services
 from ..forms import AnswerForm, TriageForm
 from ..models import Finding, Question, Run
 from ..overview import question_text
+from ..services.findings import STATUSES
 from .common import FAILURES, MAX_SHOWN, actor, fail, need, pretty
 
 
@@ -113,10 +115,12 @@ def finding_list(request):
         ev = _latest(f)
         rows.append({'f': f, 'sev': d.get('severity'), 'verification': d.get('verification_status'),
                      'evidence': ev.verify if ev else '', 'classes': ', '.join([*f.cwe, *f.owasp]),
+                     'status': line(str(d.get('status') or ''), 30),
                      'name': line(d.get('name') or d.get('vulnclass') or f'finding {f.finding_id}', 120)})
     return TemplateResponse(request, 'runs/finding_list.html', {
         'title': 'Findings', 'filters': filters, 'clear_url': reverse('runs:findings'), 'page': page, 'rows': rows,
-        'can_triage': request.user.has_perm('runs.change_finding')})
+        'can_triage': request.user.has_perm('runs.change_finding'),
+        'can_act': request.user.has_perm('runs.act_finding'), 'statuses': STATUSES})
 
 
 @member
@@ -138,20 +142,42 @@ def finding(request, pk):
     return TemplateResponse(request, 'runs/finding_detail.html', {
         'title': text['name'] or f'Finding {f.finding_id}', 'f': f, 'd': d, 'text': text, 'bindings': bindings,
         'revisions': f.revisions.order_by('-rev'), 'packages': f.evidence.order_by('-fetched_at'),
-        'retests_json': pretty(f.retests), 'can_triage': request.user.has_perm('runs.change_finding')})
+        'retests': _retests(f.retests), 'can_triage': request.user.has_perm('runs.change_finding'),
+        'can_act': request.user.has_perm('runs.act_finding'),
+        'overdue': f.due_at is not None and f.due_at < timezone.localdate() and d.get('status') not in CLOSED})
+
+
+CLOSED = ('fixed', 'resolved', 'false_positive', 'risk_accepted', 'duplicate', 'ignored')
+VERDICT_TONES = {'fixed': 'green', 'not_fixed': 'red', 'still_vulnerable': 'red', 'vulnerable': 'red',
+                 'inconclusive': 'amber'}
+
+
+def _retests(rows):
+    out = []
+    for r in rows or []:
+        if not isinstance(r, dict):
+            continue
+        verdict = line(str(r.get('verdict') or ''), 30)
+        out.append({'id': line(str(r.get('id') or ''), 20), 'status': line(str(r.get('status') or ''), 30),
+                    'verdict': verdict, 'tone': VERDICT_TONES.get(verdict.lower(), 'quiet'),
+                    'summary': clean(str(r.get('summary') or ''))[:MAX_SHOWN],
+                    'when': r.get('finished_at') or r.get('created_at') or ''})
+    return out
 
 
 @member
 def triage(request, pk):
     need(request, 'change_finding')
     f = get_object_or_404(Finding.objects.select_related('run'), pk=pk)
-    initial = {'cvss': f.cvss_vector, 'cwe': ', '.join(f.cwe), 'owasp': ', '.join(f.owasp), 'note': f.triage_note}
+    initial = {'cvss': f.cvss_vector, 'cwe': ', '.join(f.cwe), 'owasp': ', '.join(f.owasp), 'note': f.triage_note,
+               'due_at': f.due_at}
     form = TriageForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
         d = form.cleaned_data
         try:
             services.triage(actor(request), f.run.key, f.finding_id, cvss=d['cvss'], cwe=d['cwe'],
-                            owasp=d['owasp'], exclude=d['exclude'], clear_class=d['clear_class'], note=d['note'])
+                            owasp=d['owasp'], exclude=d['exclude'], clear_class=d['clear_class'], note=d['note'],
+                            due_at=d['due_at'])
             messages.success(request, f'Saved triage for finding {f.finding_id}.')
             return redirect('runs:finding', f.pk)
         except FAILURES as exc:

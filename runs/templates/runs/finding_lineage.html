@@ -1,0 +1,15 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header"><div><h1>{{ title }}</h1><p class="subtitle"><a href="{% url 'runs:finding' f.pk %}">Back to the finding</a> · how ARTEX got here, read live</p></div></div>
+{% if error %}<p class="form-errors" role="alert">Could not read the lineage from ARTEX: {{ error }}</p>{% else %}
+<section class="card"><h2>Steps</h2><div class="table-wrap"><table class="stack-sm">
+  <thead><tr><th scope="col">Node</th><th scope="col">Type</th><th scope="col">State</th><th scope="col">Origin</th><th scope="col">What</th></tr></thead>
+  <tbody>{% for n in nodes %}<tr><td data-label="Node" class="id">{{ n.id }}</td><td data-label="Type">{{ n.type }}</td><td data-label="State">{{ n.state }}</td><td data-label="Origin">{{ n.origin }}<div class="muted small">{{ n.ts }}</div></td><td data-label="What" class="prose">{{ n.payload }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="empty">ARTEX reports no lineage for this finding.</td></tr>{% endfor %}</tbody>
+</table></div></section>
+{% if edges %}<section class="card"><h2>Links</h2><ul class="items">{% for e in edges %}<li><span class="id">{{ e.src }}</span> → <span class="id">{{ e.dst }}</span> <span class="muted">{{ e.rel }}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endif %}
+{% endblock %}

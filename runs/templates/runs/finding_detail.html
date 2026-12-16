@@ -9,7 +9,13 @@
     <h1>{{ text.name|default:"Unnamed finding" }} {{ d.severity|severity }} {{ d.verification_status|verification }}{% if f.exclude %} {{ "excluded from reports"|badge:"quiet" }}{% endif %}</h1>
     <p class="subtitle">Finding {{ f.finding_id }} in run <a class="id" href="{% url 'runs:detail' f.run.pk %}">{{ f.run.key }}</a> for {{ f.run.engagement }}</p>
   </div>
-  {% if can_triage %}<div class="actions"><a class="btn" href="{% url 'runs:triage' f.pk %}">Triage</a></div>{% endif %}
+  <div class="actions">
+    {% if can_triage %}<a class="btn" href="{% url 'runs:triage' f.pk %}">Triage</a>{% endif %}
+    {% if can_act %}<a class="btn light" href="{% url 'runs:finding_retest' f.pk %}">Retest</a>
+    <a class="btn light" href="{% url 'runs:finding_deepen' f.pk %}">Dig deeper</a>
+    <a class="btn light" href="{% url 'runs:finding_change' f.pk %}">Change in ARTEX</a>{% endif %}
+    <a class="btn light" href="{% url 'runs:finding_lineage' f.pk %}">Lineage</a>
+  </div>
 </div>
 
 <div class="grid grid-2 align-start">
@@ -48,6 +54,8 @@
       <tr><th scope="row">CVSS</th><td>{% if f.cvss_score is not None %}<span class="num">{{ f.cvss_score }}</span> <span class="id">{{ f.cvss_vector }}</span>{% else %}not scored{% endif %}</td></tr>
       <tr><th scope="row">CWE</th><td>{{ f.cwe|join:", "|default:"–" }}</td></tr>
       <tr><th scope="row">OWASP</th><td>{{ f.owasp|join:", "|default:"–" }}</td></tr>
+      <tr><th scope="row">Status in ARTEX</th><td>{{ d.status|default:"–" }}{% if d.report_state and d.report_state != 'none' %}, report {{ d.report_state }}{% endif %}</td></tr>
+      {% if f.due_at %}<tr><th scope="row">Fix due</th><td>{{ f.due_at|date:"Y-m-d" }}{% if overdue %} {{ "overdue"|badge:"red" }}{% endif %}</td></tr>{% endif %}
       <tr><th scope="row">ARTEX class</th><td>{{ d.vulnclass|default:"–" }}</td></tr>
       {% if f.triaged_by %}<tr><th scope="row">Triaged</th><td>{{ f.triaged_by }}, {{ f.triaged_at|ago }}</td></tr>{% endif %}
       {% if f.triage_note %}<tr><th scope="row">Note</th><td class="prose">{{ f.triage_note }}</td></tr>{% endif %}
@@ -76,7 +84,7 @@
       </tbody>
     </table>
     </div>
-    {% if retests_json %}<details class="raw"><summary>Retests</summary><pre class="text">{{ retests_json }}</pre></details>{% endif %}
+    {% if retests %}<h3>Retests</h3><ul class="items">{% for r in retests %}<li><div class="grow">{{ r.verdict|default:r.status|badge:r.tone }} <span class="muted">retest {{ r.id }}, {{ r.when|ago }}</span>{% if r.summary %}<div class="prose small">{{ r.summary }}</div>{% endif %}</div></li>{% endfor %}</ul>{% endif %}
   </section>
 </div>
 </div>

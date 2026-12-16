@@ -29,6 +29,15 @@
 <section class="card"><h2>Scope</h2>{% if scope %}<pre class="text">{{ scope }}</pre>{% else %}<p class="muted">None: no run can start.</p>{% endif %}
   <h2>Exclusions</h2>{% if exclusions %}<pre class="text">{{ exclusions }}</pre>{% else %}<p class="muted">None.</p>{% endif %}</section>
 <section class="card">
+  <h2>Trend</h2>
+  <p class="muted">Findings still reported by the latest run of each target: <span class="num">{{ trend.open }}</span> across <span class="num">{{ trend.targets }}</span> target{{ trend.targets|pluralize }}. Each finished run is compared with the run of the same target before it.</p>
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr><th scope="col">Run</th><th scope="col">Target</th><th scope="col">Found</th><th scope="col">New</th><th scope="col">Came back</th><th scope="col">Still there</th><th scope="col">No longer found</th></tr></thead>
+    <tbody>{% for t in trend.rows %}<tr><td data-label="Run"><a class="id" href="{% url 'runs:detail' t.run.pk %}">{{ t.run.key }}</a><div class="muted small">{{ t.run.created_at|date:"Y-m-d" }}</div></td><td data-label="Target">{{ t.run.base_url }}</td><td data-label="Found" class="num">{{ t.total }}</td><td data-label="New" class="num">{{ t.new }}</td><td data-label="Came back" class="num">{% if t.back %}{{ t.back|stringformat:"d"|badge:"red" }}{% else %}0{% endif %}</td><td data-label="Still there" class="num">{% if t.first %}–{% else %}{{ t.kept }}{% endif %}</td><td data-label="No longer found" class="num">{% if t.first %}–{% else %}{{ t.gone }}{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="7" class="empty">No finished runs yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+<section class="card">
   <h2>Runs <span class="muted num">{{ run_count }}</span></h2>
   <div class="table-wrap"><table class="stack-sm">
     <thead><tr><th scope="col">Run</th><th scope="col">Profile</th><th scope="col">Target</th><th scope="col">State</th><th scope="col">Started</th></tr></thead>

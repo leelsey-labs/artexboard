@@ -10,26 +10,37 @@
 </div>
 {% include "partials/filters.html" %}
 <section class="card">
+  <form method="post" action="{% url 'runs:finding_bulk' %}">{% csrf_token %}
+  {% if can_act %}
+  <div class="bulk-bar bulk-form" data-selection-bar="pk">
+    <span data-selection-label="pk">Select findings to set their status in ARTEX.</span>
+    <label class="sr-only" for="bulk-status">Status</label>
+    <select name="status" id="bulk-status">{% for s in statuses %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select>
+    <button type="submit" class="btn light small" data-confirm="Set the status of the selected findings in ARTEX?">Set status in ARTEX</button>
+  </div>
+  {% endif %}
   <div class="table-wrap">
   <table class="stack-sm">
-    <thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Run</th><th scope="col">Verification</th><th scope="col">Evidence</th><th scope="col">CVSS</th><th scope="col">Classes</th></tr></thead>
+    <thead><tr>{% if can_act %}<th class="check" scope="col"><label class="check-hit"><input type="checkbox" data-select-all="pk" aria-label="Select all findings on this page"></label></th>{% endif %}<th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Run</th><th scope="col">Verification</th><th scope="col">Evidence</th><th scope="col">CVSS</th><th scope="col">Classes</th></tr></thead>
     <tbody>
     {% for x in rows %}
     <tr data-href="{% url 'runs:finding' x.f.pk %}">
+      {% if can_act %}<td class="check"><label class="check-hit"><input type="checkbox" name="pk" value="{{ x.f.pk }}" aria-label="Select finding {{ x.f.finding_id }}"></label></td>{% endif %}
       <td data-label="Severity">{{ x.sev|severity }}</td>
       <td data-label="Finding"><a href="{% url 'runs:finding' x.f.pk %}">{{ x.name }}</a>{% if x.f.exclude %} {{ "excluded"|badge:"quiet" }}{% endif %}</td>
       <td data-label="Run"><a class="id" href="{% url 'runs:detail' x.f.run.pk %}">{{ x.f.run.key }}</a><div class="muted small">{{ x.f.run.engagement }}</div></td>
-      <td data-label="Verification">{{ x.verification|verification }}</td>
+      <td data-label="Verification">{{ x.verification|verification }}{% if x.status %}<div class="muted small">{{ x.status }}</div>{% endif %}</td>
       <td data-label="Evidence">{{ x.evidence|evidence }}</td>
       <td data-label="CVSS" class="num">{{ x.f.cvss_score|default_if_none:"–" }}</td>
       <td data-label="Classes">{{ x.classes|default:"–" }}</td>
     </tr>
     {% empty %}
-    <tr><td colspan="7" class="empty">{% if filters.narrowed %}No findings match these filters.{% else %}No findings yet. They arrive with each sync while a task runs.{% endif %}</td></tr>
+    <tr><td colspan="8" class="empty">{% if filters.narrowed %}No findings match these filters.{% else %}No findings yet. They arrive with each sync while a task runs.{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
+  </form>
   {% include "partials/pagination.html" %}
 </section>
 {% endblock %}

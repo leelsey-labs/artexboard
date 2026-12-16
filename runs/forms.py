@@ -43,6 +43,8 @@ class TriageForm(forms.Form):
     exclude = forms.TypedChoiceField(choices=[('', 'unchanged'), ('1', 'exclude'), ('0', 'include')],
                                      required=False, coerce=lambda v: v == '1', empty_value=None)
     note = forms.CharField(required=False, widget=forms.Textarea(attrs={'rows': 3}))
+    due_at = forms.DateField(required=False, label='Fix due', widget=forms.DateInput(attrs={'type': 'date'}),
+                             help_text='When the customer agreed to fix it by.')
 
     @staticmethod
     def _ids(value):

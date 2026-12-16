@@ -156,3 +156,28 @@ class PageTests(FakeArtexTestCase):
         self.assertTrue(e.closed)
         self.assertIn('engagement.close', self.audit_text())
         self.assertContains(self.client.get(reverse('engagements:list')), 'closed')
+
+
+class TrendTests(FakeArtexTestCase):
+    def test_new_back_kept_and_gone_per_target(self):
+        from runs.models import Finding
+        from .trend import trend
+
+        def run(key, url, prints, when):
+            r = Run.objects.create(key=key, profile=self.profile, base_url=url, engagement='acme', request={},
+                                   started_by=ACTOR, state=Run.State.INGESTED)
+            Run.objects.filter(pk=r.pk).update(created_at=when)
+            for i, fp in enumerate(prints):
+                Finding.objects.create(run=r, finding_id=str(i + 1), fingerprint=fp)
+            return r
+        now = timezone.now()
+        run('a' * 16, 'https://app.example.test', ['x', 'y'], now - dt.timedelta(days=3))
+        run('b' * 16, 'https://app.example.test', ['y'], now - dt.timedelta(days=2))
+        run('c' * 16, 'https://app.example.test', ['x', 'y', 'z'], now - dt.timedelta(days=1))
+        run('d' * 16, 'https://api.example.test', ['q'], now)
+        t = trend('acme')
+        latest_app = next(r for r in t['rows'] if r['run'].key == 'c' * 16)
+        self.assertEqual((latest_app['new'], latest_app['back'], latest_app['kept'], latest_app['gone']), (1, 1, 1, 0))
+        second = next(r for r in t['rows'] if r['run'].key == 'b' * 16)
+        self.assertEqual((second['kept'], second['gone']), (1, 1))
+        self.assertEqual((t['open'], t['targets']), (4, 2))

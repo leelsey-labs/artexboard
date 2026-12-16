@@ -180,11 +180,13 @@ class Finding(models.Model):
     triage_note = models.TextField(blank=True)
     triaged_by = models.CharField(max_length=150, blank=True)
     triaged_at = models.DateTimeField(null=True, blank=True)
+    due_at = models.DateField(null=True, blank=True, help_text='When the customer agreed to fix it by.')
     first_seen = models.DateTimeField(auto_now_add=True)
     last_changed = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['run', 'finding_id'], name='unique_run_finding')]
+        permissions = [('act_finding', 'Can ask ARTEX to retest or dig into findings, and change them in ARTEX')]
         ordering = ['run', 'first_seen', 'finding_id']
 
     def __str__(self):
