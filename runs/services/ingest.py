@@ -237,6 +237,8 @@ def _sync_finding(client, run, row, final, verifier, now):
             changed = add_revision(f, detail, stamp)
             f.fingerprint = fingerprint(detail)
             f.retests = retests
+        if pkg is not None and f.evidence.filter(evidence_version=pkg.evidence_version).exists():
+            pkg = None  # a sync running alongside stored this version first
         if pkg is not None:
             EvidencePackage.objects.create(
                 finding=f, sha256=pkg.sha256, size=pkg.size, evidence_version=pkg.evidence_version,

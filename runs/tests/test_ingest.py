@@ -4,6 +4,7 @@
 import os
 import stat
 from datetime import UTC, datetime
+from unittest import mock
 
 from django.test import SimpleTestCase
 
@@ -11,6 +12,7 @@ from artex.client import OPERATOR_PREFIX
 from artex.fake import evidence_bytes
 from runs.models import EvidencePackage, Finding, Question, Run
 from runs.services import SyncError, evidence_path, guard_warning, sync, sync_runs, verify
+from runs.services import ingest
 from runs.services.ingest import (end_reason, fingerprint, guard_text, hash_finding, live_view, merge_questions,
                                   open_questions)
 
@@ -55,6 +57,20 @@ class SyncTests(FakeArtexTestCase):
         self.assertEqual(path.read_bytes(), evidence_bytes('101', 2))
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         self.assertEqual(sf.revisions.last().hash, hash_finding(sf.data))
+
+    def test_a_sync_alongside_does_not_store_evidence_twice(self):
+        self.fake.set_findings({'finding_id': '101', 'name': 'SQLi', 'severity': 'high', 'evidence_version': 1})
+        real = ingest.fetch_evidence
+
+        def alongside(*args, **kwargs):
+            # Another sync of the same run finishes while this one downloads.
+            with mock.patch.object(ingest, 'fetch_evidence', real):
+                sync(KEY, now=now)
+            return real(*args, **kwargs)
+
+        with mock.patch.object(ingest, 'fetch_evidence', alongside):
+            sync(KEY, now=now)
+        self.assertEqual(EvidencePackage.objects.count(), 1)
 
     def test_equal_findings_hash_equally(self):
         a = {'finding_id': '1', 'name': 'x', 'severity': 'low'}
