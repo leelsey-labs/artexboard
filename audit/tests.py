@@ -9,7 +9,7 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 
-from .log import AuditError, Log, OutcomeNotLogged, TornLine, verify
+from .log import AuditError, Log, OutcomeNotLogged, TornLine, read_tail, verify
 
 
 class AuditLogTests(SimpleTestCase):
@@ -34,6 +34,22 @@ class AuditLogTests(SimpleTestCase):
         self.assertEqual(e[3]['error'], 'boom')
         self.assertTrue(all(x['actor'] == 'alice' for x in e))
         self.assertEqual(verify(self.path).entries, 4)
+
+    def test_tail_reads_back_only_as_far_as_it_needs(self):
+        log = Log('alice', self.path)
+        for i in range(40):
+            log.write('task.pause', str(i), 'ok')
+        reads = []
+        real = os.pread
+
+        def pread(fd, n, at):
+            reads.append(n)
+            return real(fd, n, at)
+        with mock.patch('audit.log.TAIL_CHUNK', 300), mock.patch('audit.log.os.pread', side_effect=pread):
+            self.assertEqual([e['target'] for e in read_tail(3, self.path)], ['39', '38', '37'])
+            self.assertLess(sum(reads), self.path.stat().st_size // 2)
+            self.assertEqual([e['target'] for e in read_tail(100, self.path)], [str(i) for i in range(39, -1, -1)])
+        self.assertEqual(read_tail(5, Path(self.dir.name) / 'none.jsonl'), [])
 
     def test_do_refuses_when_log_is_unwritable(self):
         log = Log('alice', self.path)

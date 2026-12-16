@@ -166,14 +166,25 @@ def verify(path=None):
     return summary
 
 
+TAIL_CHUNK = 64 * 1024
+
+
 def read_tail(limit=200, path=None):
-    """The newest entries, newest first, for display."""
+    """The newest entries, newest first, for display. Reads back from the end only as far as it needs."""
     path = Path(path or settings.AUDIT_LOG)
-    if not path.exists():
+    if not path.exists() or limit <= 0:
         return []
-    with _locked(path, False) as fd, os.fdopen(os.dup(fd), 'rb') as f:
-        f.seek(0)
-        lines = f.read().splitlines()[-limit:]
+    with _locked(path, False) as fd:
+        pos = os.fstat(fd).st_size
+        buf = b''
+        while pos > 0 and buf.count(b'\n') <= limit:
+            n = min(TAIL_CHUNK, pos)
+            pos -= n
+            buf = os.pread(fd, n, pos) + buf
+    lines = buf.splitlines()
+    if pos > 0:
+        lines = lines[1:]  # the first line may start before what was read
+    lines = lines[-limit:]
     out = []
     for raw in reversed(lines):
         try:
