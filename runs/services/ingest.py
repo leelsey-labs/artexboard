@@ -17,12 +17,13 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from artex.client import ACTIVITY_PAGE, ArtexError, is_operator_question, is_terminal, normalise_finding
+from artex.client import ACTIVITY_PAGE, ArtexError, guard_issues, is_operator_question, is_terminal, normalise_finding
 from core.text import line
 
 from ..models import EvidencePackage, Finding, FindingRevision, Question, Run
 from .errors import ServiceError, SyncError
 from .evidence import evidence_path, fetch_evidence, verify
+from .limit import track
 from .session import connect, find_run
 
 MAX_ACTIVITY_PAGES = 50  # per sync; the cursor resumes next time
@@ -109,6 +110,7 @@ def sync(ref, *, client=None, verifier=None, refresh=False, now=None):
 
     with transaction.atomic():
         run = Run.objects.select_for_update().get(pk=run.pk)
+        was = (run.live or {}).get('status') or ''
         questions = list(run.questions.select_for_update())
         before = {q.pk: (q.paused, q.resumed) for q in questions}
         res.new_questions = merge_questions(questions, acts, run)
@@ -123,6 +125,9 @@ def sync(ref, *, client=None, verifier=None, refresh=False, now=None):
         if not terminal and run.state in (Run.State.FINISHED, *_DONE):
             # ARTEX revived the task (a goal edit or rerun): it is live again.
             run.state, run.finished_at, run.ingested_at, run.end_reason = Run.State.ACTIVE, None, None, ''
+            track(run, task, stamp, revived_from=was)
+        elif not terminal:
+            track(run, task, stamp)
         elif terminal:
             if run.state == Run.State.ACTIVE:
                 run.state = Run.State.FINISHED
@@ -143,10 +148,16 @@ def sync(ref, *, client=None, verifier=None, refresh=False, now=None):
     return res
 
 
+def guard_text(live):
+    """What broke the guardrails at the last sync. Syncs before the time-limit check recorded only the flag."""
+    issues = [line(i, 80) for i in live.get('guard_issues') or [] if isinstance(i, str)]
+    return '; '.join(issues) or 'turbo is on or the target gate is off'
+
+
 def guard_warning(run):
-    """The warning to show when the last sync saw turbo on or the target gate off, else ''."""
+    """The warning to show when the last sync saw a guardrail broken, else ''."""
     if run.live.get('synced_at') and not run.live.get('guards_ok'):
-        return f'run {run.key}: task {run.task_id} runs with turbo on or the target gate off'
+        return f'run {run.key}: task {run.task_id} in ARTEX: {guard_text(run.live)}'
     return ''
 
 
@@ -295,10 +306,11 @@ def live_view(task, open_count, pending, now):
     """The board's view of a task (artex-research doc 20, section 4)."""
     planning = task.get('planning') or {}
     last = int(task.get('last_activity_unix') or 0)
+    issues = guard_issues(task)
     view = {
         'status': task.get('status') or '', 'paused': bool(task.get('paused')), 'queued': bool(task.get('queued')),
         'pending_approvals': pending, 'open_questions': open_count, 'last_activity': last,
-        'guards_ok': not task.get('turbo') and task.get('target_gate') is True,
+        'guards_ok': not issues, 'guard_issues': issues,
         'planning': planning.get('state') or '', 'planning_reason': planning.get('reason') or '',
         'synced_at': now.astimezone(UTC).isoformat().replace('+00:00', 'Z'),
         'llm_active': str(task.get('active_llm_profile_id') or ''),

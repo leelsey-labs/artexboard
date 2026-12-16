@@ -13,6 +13,7 @@ from django.conf import settings
 
 from core.text import clean
 from runs.models import Run
+from runs.services.ingest import guard_text
 
 from .classify import classify
 from .cvss import CVSSError, cvss_score
@@ -272,7 +273,7 @@ def gate(run, findings, views):
     if req.get('turbo') or not req.get('target_gate'):
         out.append('run was created without turbo=false and target_gate=true')
     if _synced(run.live) and not run.live.get('guards_ok'):
-        out.append('at the last sync the task ran with turbo on or the target gate off')
+        out.append(f'at the last sync ARTEX reported a broken guardrail: {guard_text(run.live)}')
     current = {f.finding_id: f for f in findings}
     for v in views:
         f = current[v['id']]

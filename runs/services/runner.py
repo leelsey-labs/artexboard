@@ -6,7 +6,7 @@ a crash is reconciled by looking the task up by its unique name instead of creat
 
 import secrets
 
-from artex.client import APIError, ArtexError, UnsafeTask, definite, valid_id
+from artex.client import APIError, ArtexError, UnsafeTask, definite, guard_issues, valid_id
 from audit.log import AuditError
 
 from ..models import CheckProfile, Run
@@ -130,9 +130,9 @@ def refused(exc):
 
 
 def _adopt(w, run, task):
-    if task.get('turbo') is not False or task.get('target_gate') is not True:
-        raise ServiceError(f'task {task.get("id")} carries the name of run {run.key} but runs with turbo on or the '
-                           'target gate off; refusing to adopt it')
+    if issues := guard_issues(task):
+        raise ServiceError(f'task {task.get("id")} carries the name of run {run.key} but in ARTEX '
+                           f'{"; ".join(issues)}; refusing to adopt it')
     w.log.do('task.adopt', task.get('id'), {'run_key': run.key, 'name': run.request.get('name')}, lambda: None)
     _mark_active(w, run, task)
 

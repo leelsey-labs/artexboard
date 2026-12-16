@@ -103,6 +103,15 @@ class Run(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     ingested_at = models.DateTimeField(null=True, blank=True)
+    extra_seconds = models.PositiveIntegerField(default=0, help_text='Time added through the board.')
+    running_since = models.DateTimeField(null=True, blank=True,
+                                         help_text="When a sync first saw the task run; the board's time limit "
+                                                   'counts from here.')
+    paused_seconds = models.PositiveIntegerField(default=0, help_text='Time the board saw the task paused, given '
+                                                                      'back to its time limit.')
+    paused_since = models.DateTimeField(null=True, blank=True, help_text='When the board saw the current pause begin.')
+    limit_paused_at = models.DateTimeField(null=True, blank=True,
+                                           help_text='When the board paused the task for running past its time limit.')
 
     class Meta:
         ordering = ['-created_at']

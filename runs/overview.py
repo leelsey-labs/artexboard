@@ -15,6 +15,8 @@ from audit.log import AuditError, read_tail
 from core.text import line
 
 from .models import Question, Run
+from .services.ingest import guard_text
+from .services.limit import describe, limit_seconds, overdue
 
 ACTIVE = (Run.State.SUBMITTING, Run.State.ACTIVE, Run.State.FINISHED)
 STALE_TICK = dt.timedelta(minutes=5)
@@ -37,17 +39,33 @@ def _int(v):
     return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
 
 
-def queue(runs, questions):
-    """Things a person must act on, most urgent first: broken guardrails, unresolved submissions, held tool
-    calls, questions, then runs ready to report."""
+def queue(runs, questions, now=None):
+    """Things a person must act on, most urgent first: broken guardrails and time limits, unresolved submissions,
+    held tool calls, questions, then runs ready to report."""
+    now = now or timezone.now()
     red, amber, quiet = [], [], []
     for r in runs:
         live = r.live or {}
         where = f'Run {r.key} for {r.engagement}'
         if live.get('synced_at') and not live.get('guards_ok', True):
             red.append({'kind': 'Guardrail broken', 'tone': 'red', 'url': _run_url(r), 'action': 'Open run',
-                        'text': 'Turbo is on or the target gate is off in ARTEX for this task, so ARTEX may approve '
-                                'tool calls without you.', 'meta': f'{where}, task {r.task_id}'})
+                        'text': f'ARTEX reports for this task: {guard_text(live)}. Fix it in ARTEX, or stop the task.',
+                        'meta': f'{where}, task {r.task_id}'})
+        if r.state == Run.State.ACTIVE and (r.limit_paused_at or overdue(r, now)):
+            limit = describe(limit_seconds(r))
+            if r.limit_paused_at is None:
+                kind, text = 'Time limit passed', (f"The task is past the board's time limit of {limit} and the board "
+                                                   'has not paused it: check that the daemon runs and writes are '
+                                                   'allowed.')
+            elif r.paused_since is None:
+                kind, text = 'Time limit passed', (f"The board paused the task at its time limit of {limit}, and "
+                                                   'someone resumed it. Stop it once it has what it needs, or extend '
+                                                   'the limit.')
+            else:
+                kind, text = 'Time limit reached', (f"The task ran past the board's time limit of {limit}, so the "
+                                                    'board paused it. Stop it, or extend the limit and resume it.')
+            red.append({'kind': kind, 'tone': 'red', 'url': _run_url(r), 'action': 'Open run', 'text': text,
+                        'meta': f'{where}, task {r.task_id}', 'since': r.limit_paused_at})
         if r.state == Run.State.SUBMITTING and r.last_error:
             red.append({'kind': 'Submission unresolved', 'tone': 'red', 'url': _run_url(r), 'action': 'Open run',
                         'text': line(r.last_error, 240), 'meta': where})
@@ -105,7 +123,7 @@ def overview(now=None):
     tick = dt.datetime.fromtimestamp(last_tick, dt.UTC) if last_tick else None
     audit, audit_error = _audit()
     return {
-        'queue': queue(runs, questions),
+        'queue': queue(runs, questions, now),
         'runs': [{'run': r, 'live': r.live or {}, 'host': (r.hosts or [''])[0],
                   'approvals': _int((r.live or {}).get('pending_approvals')),
                   'questions': _int((r.live or {}).get('open_questions'))} for r in runs],

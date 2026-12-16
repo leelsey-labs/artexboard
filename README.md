@@ -19,7 +19,7 @@ ARTEX is used unmodified and pinned to a version. artexboard never imports its c
 ## Safety behaviour
 
 - **No auto-approval.** Every task is created with `turbo: false` and `target_gate: true`. A profile that omits either, or sets it otherwise, is rejected. ARTEX itself turns auto-approval on when `turbo` is omitted. A sync that sees either changed in ARTEX reports it and blocks a final report.
-- **Time limit required.** Every profile needs `timeout_seconds > 0`. In ARTEX, 0 means no limit.
+- **Time limit required, and kept by the board.** Every profile needs `timeout_seconds > 0`. In ARTEX, 0 means no limit, and ARTEX lets anyone remove a running task's limit without reporting it. So the board keeps its own: the profile's limit plus extensions made here, counted like ARTEX's in running time only, from the first sync that sees the task running (time the board sees it paused is given back, so a pause shorter than a sync interval may go uncounted). Five minutes past it, the daemon pauses the task once and *Waiting on you* shows it; resuming it is an audited choice. When someone has removed ARTEX's own limit, *Extend* moves only the board's.
 - **Goal checked before sending.** The goal must be at least 80 bytes and name the target, mirroring ARTEX's own goal check.
 - **Version gate on writes.** Writes to ARTEX are refused unless the server version is listed in `ARTEXBOARD_ALLOWED_VERSIONS`. Reads (`sync`, `contract`) work without it.
 - **Audit before action.** Every write, triage and final report is recorded as an attempt and then its outcome. If the audit log cannot be written, the action does not run. Entries are hash-chained; `manage.py verify_audit_log` detects edited, removed, reordered or torn lines. ARTEX records every API decision under its single `ARTEX` account, so this log (with the admin user as actor) is the only record of who acted.
@@ -74,7 +74,7 @@ In production, run `venv/bin/python manage.py collectstatic`, then `venv/bin/gun
 
 In the admin (`/admin/`):
 
-- **Operations** (front page, refreshes every minute): *Waiting on you* lists what needs a person, most urgent first (broken guardrails, unresolved submissions, held tool calls, questions, runs ready to report), each with its action. Below it: runs in progress, daemon and version-gate health, and recent audited activity. It reads the database only, so it stays fast when ARTEX is slow.
+- **Operations** (front page, refreshes every minute): *Waiting on you* lists what needs a person, most urgent first (broken guardrails, passed time limits, unresolved submissions, held tool calls, questions, runs ready to report), each with its action. Below it: runs in progress, daemon and version-gate health, and recent audited activity. It reads the database only, so it stays fast when ARTEX is slow.
 - **Runs**: *Start a run*, *Approvals*, bulk actions (sync, finish submission, pause, resume). Each run's page has its actions (sync, finish submission, pause or resume, extend, stop, publish), findings by severity, questions, goals, reports and scope; pausing or resuming syncs the run so the page shows its new state.
 - **Questions**: answer an open `ask_operator` question. Only a hash and the length of the answer are kept.
 - **Findings**: revisions, evidence packages with verification status, and *Triage* (CVSS v3.1 vector, CWE, OWASP, exclusion, note).

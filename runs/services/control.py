@@ -8,13 +8,20 @@ import hashlib
 import json
 from dataclasses import dataclass
 
+from django.db.models import F
+
 from artex.client import MAX_EXTEND_SECONDS, APIError, ArtexError, InvalidID, is_terminal, valid_id, \
     valid_waiver_reason
 from audit.log import AuditError
 from core.text import line
 
+from ..models import Run
 from .errors import InvalidInput, ServiceError
+from .limit import note_control
 from .session import connect, writer
+
+# ARTEX's 409 for a task whose limit was removed (timeout_seconds=0).
+NO_ARTEX_LIMIT = 'no timeout configured'
 
 
 def _task_id(task_id):
@@ -35,7 +42,12 @@ def resume(actor, task_id, *, client=None):
 def _control(actor, task_id, action, client):
     task_id = _task_id(task_id)
     w = writer(actor, client)
-    return w.log.do(f'task.{action}', task_id, None, lambda: w.client.control(task_id, action))
+
+    def act():
+        reply = w.client.control(task_id, action)
+        note_control(task_id, action)
+        return reply
+    return w.log.do(f'task.{action}', task_id, None, act)
 
 
 def extend(actor, task_id, seconds, *, client=None):
@@ -46,13 +58,25 @@ def extend(actor, task_id, seconds, *, client=None):
     if isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= MAX_EXTEND_SECONDS:
         raise InvalidInput(f'seconds must be 1-{MAX_EXTEND_SECONDS}')
     w = writer(actor, client)
+    runs = Run.objects.filter(task_id=task_id, state=Run.State.ACTIVE)
+
+    def board(reply):
+        # The board's own limit moves too, and a pause for the old limit no longer applies.
+        runs.update(extra_seconds=F('extra_seconds') + seconds, limit_paused_at=None)
+        return reply
+
     try:
-        return w.log.do('task.extend', task_id, {'seconds': seconds}, lambda: w.client.extend(task_id, seconds))
+        return w.log.do('task.extend', task_id, {'seconds': seconds},
+                        lambda: board(w.client.extend(task_id, seconds)))
     except APIError as exc:
-        if exc.status == 409:
-            raise ServiceError(f'task {task_id} cannot be extended: it has ended or has no time limit '
-                               f'({exc.message})') from exc
-        raise
+        if exc.status != 409:
+            raise
+        if NO_ARTEX_LIMIT not in exc.message or not runs.exists():
+            raise ServiceError(f'task {task_id} cannot be extended ({exc.message})') from exc
+    # ARTEX keeps no limit for the task (someone removed it), so the board's is the only one left to extend.
+    w.log.do('task.extend.board', task_id, {'seconds': seconds, 'reason': 'ARTEX has no time limit for the task'},
+             lambda: board(None))
+    return {'added_seconds': seconds, 'board_only': True}
 
 
 def stop(actor, task_id, reason, *, resume=False, client=None):

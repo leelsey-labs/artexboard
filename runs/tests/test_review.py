@@ -81,7 +81,7 @@ class ReviewTests(FakeArtexTestCase):
         run = self.start()
         Run.objects.filter(pk=run.pk).update(state=Run.State.SUBMITTING, task_id='')
         self.fake.set_task(name=run.request['name'], turbo=True)
-        with self.assertRaisesMessage(ServiceError, 'refusing to adopt'):
+        with self.assertRaisesMessage(ServiceError, 'turbo is on; refusing to adopt'):
             submit(ACTOR, run.key)
 
     def test_cron_date_that_never_occurs_is_refused(self):

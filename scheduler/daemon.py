@@ -12,7 +12,8 @@ from django.utils import timezone
 from artex.client import ArtexError
 from audit.log import AuditError
 from runs.models import Run
-from runs.services import ServiceError, needs_submit, start_run, submit, sync, writer
+from runs.services import ServiceError, guard_text, needs_submit, start_run, submit, sync, writer
+from runs.services.limit import describe, enforce, limit_seconds, overdue
 from runs.services.session import connect
 
 from . import metrics
@@ -31,6 +32,7 @@ class Daemon:
         self.tick, self.sync_every, self.grace = tick, dt.timedelta(seconds=sync_every), dt.timedelta(seconds=grace)
         self.client = connect(client)
         self._gate_was_ok = None
+        self._limit_warned = set()
 
     def run(self, stop=lambda: False):
         while not stop():
@@ -44,6 +46,7 @@ class Daemon:
             self._fire_schedules(w, now)
             self._resume_scheduled(w, now)
         self._sync_runs(now)
+        self._enforce_limits(w, now)
         metrics.record_tick(w is not None, now)
 
     def _gate(self):
@@ -116,6 +119,24 @@ class Daemon:
             r.refresh_from_db()
             self._report(r, res)
 
+    def _enforce_limits(self, w, now):
+        for r in Run.objects.filter(state=Run.State.ACTIVE, limit_paused_at=None, paused_since=None).exclude(
+                running_since=None):
+            if not overdue(r, now):
+                continue
+            if w is None:
+                if r.pk not in self._limit_warned:
+                    self._limit_warned.add(r.pk)
+                    self._log(f'run {r.key} task {r.task_id}: past the board time limit, but writes are paused, so '
+                              'the board cannot pause it')
+                continue
+            try:
+                if enforce(w, r, now):
+                    self._log(f'run {r.key} task {r.task_id}: paused, past the board time limit of '
+                              f'{describe(limit_seconds(r))}')
+            except _FAILURES as exc:
+                self._log(f'run {r.key}: time limit: {exc}')
+
     def _report(self, r, res):
         live, parts = r.live, []
         if res.new_findings:
@@ -125,7 +146,7 @@ class Daemon:
         if live.get('pending_approvals'):
             parts.append(f'{live["pending_approvals"]} approval(s) pending')
         if not live.get('guards_ok', True):
-            parts.append('WARNING: turbo or target gate changed in ARTEX')
+            parts.append(f'WARNING: guardrail broken in ARTEX ({guard_text(live)})')
         if res.final:
             parts.append(f'finished and fully ingested ({r.end_reason})')
         if parts:

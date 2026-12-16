@@ -11,7 +11,8 @@ from artex.client import OPERATOR_PREFIX
 from artex.fake import evidence_bytes
 from runs.models import EvidencePackage, Finding, Question, Run
 from runs.services import SyncError, evidence_path, guard_warning, sync, sync_runs, verify
-from runs.services.ingest import end_reason, fingerprint, hash_finding, live_view, merge_questions, open_questions
+from runs.services.ingest import (end_reason, fingerprint, guard_text, hash_finding, live_view, merge_questions,
+                                  open_questions)
 
 from .base import KEY, FakeArtexTestCase
 
@@ -119,17 +120,20 @@ class SyncTests(FakeArtexTestCase):
         self.assertEqual((run.state, run.finished_at, run.ingested_at), (Run.State.ACTIVE, None, None))
 
     def test_guards_flagged_during_sync(self):
-        for changes in ({'turbo': True}, {'target_gate': False}):
-            self.fake.set_task(**{'turbo': False, 'target_gate': True, **changes})
+        safe = {'turbo': False, 'target_gate': True}
+        cases = [({'turbo': True}, 'turbo is on'), ({'target_gate': False}, 'the target gate is off')]
+        for changes, issue in cases:
+            self.fake.set_task(**{**safe, **changes})
             with self.subTest(changes=changes):
                 self.assertFalse(sync(KEY, now=now).guards_ok)
                 run = Run.objects.get(key=KEY)
                 self.assertFalse(run.live['guards_ok'])
-                self.assertIn('turbo on or the target gate off', guard_warning(run))
+                self.assertEqual(run.live['guard_issues'], [issue])
+                self.assertEqual(guard_warning(run), f'run {KEY}: task {run.task_id} in ARTEX: {issue}')
                 [(_, res, errors)] = sync_runs(now=now)
                 self.assertIsNotNone(res)
-                self.assertTrue(any('target gate off' in e for e in errors))
-        self.fake.set_task(turbo=False, target_gate=True)
+                self.assertTrue(any(issue in e for e in errors))
+        self.fake.set_task(**safe)
         self.assertTrue(sync(KEY, now=now).guards_ok)
         self.assertEqual(guard_warning(Run.objects.get(key=KEY)), '')
 
@@ -189,7 +193,14 @@ class PureTests(SimpleTestCase):
             self.assertEqual(live_view(task, 0, pending, t)['state'], want, task)
         self.assertEqual(live_view({'status': 'running'}, 1, 1, t)['state'], 'awaiting_operator')
         self.assertFalse(live_view({'status': 'running', 'turbo': True, 'target_gate': True}, 0, 0, t)['guards_ok'])
-        self.assertTrue(live_view({'status': 'running', 'turbo': False, 'target_gate': True}, 0, 0, t)['guards_ok'])
+        safe = {'status': 'running', 'turbo': False, 'target_gate': True}
+        self.assertTrue(live_view(safe, 0, 0, t)['guards_ok'])
+        self.assertEqual(live_view({'status': 'running', 'target_gate': True}, 0, 0, t)['guard_issues'],
+                         ['turbo is on'])
+        self.assertEqual(live_view({**safe, 'turbo': True, 'target_gate': None}, 0, 0, t)['guard_issues'],
+                         ['turbo is on', 'the target gate is off'])
+        self.assertEqual(guard_text({'guards_ok': False}), 'turbo is on or the target gate is off')
+        self.assertEqual(guard_text({'guard_issues': ['a', 7, 'b']}), 'a; b')
 
     def test_end_reason_and_fingerprint(self):
         waived = [{'state': 'abandoned', 'waived_by_operator': True}, {'state': 'met'}]

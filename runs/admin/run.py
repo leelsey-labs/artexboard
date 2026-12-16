@@ -17,6 +17,7 @@ from .. import services
 from ..forms import ExtendForm, PublishForm, StartRunForm, StopForm
 from ..models import Run
 from ..overview import question_text
+from ..services import limit
 from .approvals import approvals_view
 from .common import FAILURES, SEVERITY_RANK, ReadOnlyMixin, actor, fail, form_page, need, pretty
 
@@ -45,6 +46,11 @@ def _llm(run, live):
                   for u in live.get('llm_usage') or [] if isinstance(u, dict)],
         'usage_error': live.get('llm_usage_error') or '',
     }
+
+
+def _time_limit(run):
+    return {'limit': limit.describe(limit.limit_seconds(run)), 'ends': limit.deadline(run),
+            'held': run.running_since is not None and run.paused_since is not None, 'paused_at': run.limit_paused_at}
 
 
 def _sync(run):
@@ -155,6 +161,8 @@ class RunAdmin(ReadOnlyMixin, admin.ModelAdmin):
             'scope_rows': [{k: line(str(r.get(k) or ''), 120) for k in ('kind', 'value', 'error')} | {'added': bool(r.get('added'))}
                            for r in (run.scope or []) if isinstance(r, dict)],
             'guard_broken': bool(live.get('synced_at')) and not live.get('guards_ok', True),
+            'guard_text': services.guard_text(live),
+            'time_limit': _time_limit(run),
             'approvals': _int(live.get('pending_approvals')),
             'request_json': pretty(run.request), 'outcome_json': pretty(run.outcome),
             'can_control': bool(run.task_id) and run.state == Run.State.ACTIVE and user.has_perm('runs.control_run'),
@@ -256,8 +264,10 @@ class RunAdmin(ReadOnlyMixin, admin.ModelAdmin):
         form = ExtendForm(request.POST or None)
         if request.method == 'POST' and form.is_valid():
             try:
-                services.extend(actor(request), run.task_id, form.cleaned_data['seconds'])
-                messages.success(request, f'Extended task {run.task_id} by {form.cleaned_data["seconds"]} seconds.')
+                reply = services.extend(actor(request), run.task_id, form.cleaned_data['seconds'])
+                messages.success(request, f'Extended task {run.task_id} by {form.cleaned_data["seconds"]} seconds'
+                                          + ("; ARTEX has no time limit for it, so only the board's limit moved."
+                                             if isinstance(reply, dict) and reply.get('board_only') else '.'))
                 return redirect(self._back(run))
             except FAILURES as exc:
                 fail(request, exc)

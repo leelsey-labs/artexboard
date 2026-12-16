@@ -123,6 +123,17 @@ def check_task_safety(req):
         raise UnsafeTask()
 
 
+def guard_issues(task):
+    """The approval guardrails a task breaks as ARTEX reports it. The time limit is the board's own (runs.limit):
+    ARTEX does not report it."""
+    out = []
+    if task.get('turbo') is not False:
+        out.append('turbo is on')
+    if task.get('target_gate') is not True:
+        out.append('the target gate is off')
+    return out
+
+
 def valid_waiver_reason(raw):
     reason = (raw or '').strip()
     if not reason:
