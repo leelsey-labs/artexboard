@@ -283,7 +283,8 @@ details.ab-raw summary { cursor: pointer; color: var(--ab-cobalt); font-weight: 
 .ab-form { max-width: 46rem; }
 .ab-form .form-row { padding: 12px 0; border-bottom: 1px solid var(--hairline-color); }
 .ab-form label { display: block; font-weight: 600; margin-bottom: 6px; }
-.ab-form input[type=text], .ab-form input[type=number], .ab-form input[type=url], .ab-form select, .ab-form textarea {
+.ab-form input[type=text], .ab-form input[type=password], .ab-form input[type=number], .ab-form input[type=url],
+.ab-form select, .ab-form textarea {
   width: 100%; box-sizing: border-box; max-width: 40rem; padding: 8px 10px; border-radius: 6px;
 }
 .ab-form .help { margin: 6px 0 0; padding: 0; }
@@ -295,6 +296,7 @@ details.ab-raw summary { cursor: pointer; color: var(--ab-cobalt); font-weight: 
 .ab-grow { flex: 1; min-width: 0; }
 .ab-pre { white-space: pre-wrap; }
 .ab-wrap { overflow-wrap: anywhere; }
+.ab-nowrap { white-space: nowrap; }
 
 @media (max-width: 1024px) {
   .ab-cols { grid-template-columns: minmax(0, 1fr); }

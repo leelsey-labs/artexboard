@@ -14,6 +14,7 @@ from core.text import has_control
 from .models import ENGAGEMENT, RUN_KEY
 
 MIN_GOAL_BYTES = 80  # ARTEX rejects shorter goals (server/goal_gate.go)
+MAX_LLM_PROFILES = 8
 TARGETLESS = '[targetless]'
 HOST = re.compile(r'^[A-Za-z0-9.\-:\[\]]{1,253}$')
 ENGAGEMENT_RE = re.compile(ENGAGEMENT)
@@ -66,6 +67,11 @@ def validate_profile(p):
         raise ValueError('coverage risk classes must be a list of strings')
     if not (p.goal_template or '').strip():
         raise ValueError('a goal template is required')
+    names = p.llm_profiles
+    if not isinstance(names, list) or not all(isinstance(n, str) and n.strip() and not has_control(n) for n in names):
+        raise ValueError('LLM profiles must be a list of ARTEX profile names')
+    if len(set(names)) != len(names) or len(names) > MAX_LLM_PROFILES:
+        raise ValueError(f'LLM profiles must name at most {MAX_LLM_PROFILES} profiles, each once')
     templates = {'goal_template': p.goal_template, 'description_template': p.description_template}
     if not isinstance(p.intercept_rules, list):
         raise ValueError('intercept rules must be a list')

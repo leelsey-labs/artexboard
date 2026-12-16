@@ -115,6 +115,10 @@
       <dt>Last activity</dt><dd>{{ last_activity|ago }}</dd>
       <dt>Synced</dt><dd>{{ live.synced_at|ago }}</dd>
       <dt>Hosts</dt><dd>{{ run.hosts|join:", " }}</dd>
+      <dt>LLM</dt><dd>{% if llm.active %}{{ llm.active }}{% else %}<span class="ab-quiet">ARTEX's active profile</span>{% endif %}{% if llm.failover %} {{ llm.failover|badge:"red" }}{% endif %}
+        {% if llm.chain %}<div class="ab-quiet">Pinned: {{ llm.chain|join:", " }}</div>{% endif %}{% if llm.reason %}<div class="ab-quiet">{{ llm.reason }}</div>{% endif %}</dd>
+      {% if llm.usage or llm.usage_error %}<dt>Models used</dt><dd>{% for m in llm.usage %}<div>{{ m.model }} <span class="ab-quiet"><span class="ab-num">{{ m.calls }}</span> call{{ m.calls|pluralize }}, <span class="ab-num">{{ m.input }}</span> in, <span class="ab-num">{{ m.output }}</span> out</span></div>{% endfor %}
+        {% if llm.usage_error %}<div class="ab-audit-error">Not read at the last sync: {{ llm.usage_error }}</div>{% endif %}</dd>{% endif %}
       {% if run.root_domain %}<dt>Root domain</dt><dd>{{ run.root_domain }}</dd>{% endif %}
       <dt>Started by</dt><dd>{{ run.started_by }}{% if run.schedule %} (schedule {{ run.schedule }}){% endif %}</dd>
       <dt>Created</dt><dd>{{ run.created_at|ago }}</dd>

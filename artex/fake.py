@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from artex.client import Client
+from artex.fake_llm import FakeLLM
 
 PASSWORD = 'test-password'
 VERSION = '0.7.2'
@@ -49,7 +50,7 @@ def task_dict(**fields):
         'id': TASK_ID, 'name': 'board:test', 'description': '', 'goal': '', 'status': 'running', 'created_at': '',
         'completed_at': '', 'last_activity_unix': 0, 'paused': False, 'queued': False, 'goals_total': 3,
         'goals_met': 1, 'in_flight': 0, 'findings': {'critical': 0, 'high': 0, 'medium': 0, 'low': 0},
-        'target_gate': True, 'turbo': False,
+        'target_gate': True, 'turbo': False, 'llm_profile_ids': [], 'llm_failover_state': 'default',
     }
     t.update(fields)
     return t
@@ -112,6 +113,7 @@ class FakeArtex:
         self._pending = [pending_dict()]
         self._decided = set()
         self._scope = []
+        self.llm = FakeLLM()
         self._server = None
         self._thread = None
 
@@ -242,7 +244,7 @@ class FakeArtex:
             self._task = task_dict(
                 id=self._task['id'], name=(req.get('name') or '').strip(), goal=req.get('goal') or '',
                 description=req.get('description') or '', turbo=bool(req.get('turbo')),
-                target_gate=bool(req.get('target_gate')))
+                target_gate=bool(req.get('target_gate')), llm_profile_ids=list(req.get('llm_profile_ids') or []))
             return dict(self._task)
 
     # serving
@@ -279,8 +281,14 @@ class FakeArtex:
         m = req.method
         if (m, p) == ('GET', '/api/health'):
             return 200, {'ok': True, 'service': 'artex', 'version': self.version}
+        llm = self.llm.route(m, p, q, req.json())
+        if llm is not None:
+            return llm
         if (m, p) == ('POST', '/api/tasks'):
-            return 201, self.create_task(req.json() or {})
+            body = req.json() or {}
+            if self.llm.unknown_ids(body.get('llm_profile_ids')):
+                return 400, {'error': 'LLM profile not found or not usable (no API key for the key-requiring formats)'}
+            return 201, self.create_task(body)
         if (m, p) == ('GET', '/api/tasks'):
             return 200, {'tasks': [self.task], 'active': tid}
         if (m, p) == ('GET', t):

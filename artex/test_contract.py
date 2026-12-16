@@ -18,6 +18,7 @@ TASK = {'type': 'object', 'required': ['id'], 'properties': {
     'note': {'type': ['string', 'null']},
 }}
 REF = {'$ref': '#/components/schemas/Task'}
+PROBED = ('/api/health', '/api/tasks', '/api/intercept/pending', '/api/llm/profiles', '/api/llm/pool')
 FULL = {'id': '1', 'name': 'x', 'status': 'running', 'paused': False, 'queued': False, 'turbo': False,
         'target_gate': True}
 
@@ -34,7 +35,8 @@ class SpecTests(SimpleTestCase):
         for p in ('/api/health', '/api/tasks', '/api/tasks/{id}', '/api/exploration/findings',
                   '/api/exploration/findings/{fid}/retests', '/api/intercept/pending', '/api/tasks/{id}/goals',
                   '/api/tasks/{id}/outcome', '/api/exploration/activity', '/api/exploration/intents',
-                  '/api/exploration/findings/{fid}'):
+                  '/api/exploration/findings/{fid}', '/api/llm/profiles', '/api/llm/pool',
+                  '/api/llm/records/by-model'):
             with self.subTest(p):
                 s.response_schema(p, 'get', '200')
         refs = []
@@ -119,8 +121,8 @@ class CheckTests(SimpleTestCase):
     def test_probes_without_task(self):
         c = fake_client({'health': {}, 'tasks': {}, 'intercept/pending': {}})
         checks = contract.check(c)
-        self.assertEqual([x.name for x in checks], ['health', 'tasks', 'pending'])
-        self.assertEqual(c.get_json.call_count, 3)
+        self.assertEqual([x.name for x in checks], ['health', 'tasks', 'pending', 'llm-profiles', 'llm-pool'])
+        self.assertEqual(c.get_json.call_count, 5)
 
     def test_invalid_task_id(self):
         with self.assertRaises(artex.InvalidID):
@@ -129,8 +131,9 @@ class CheckTests(SimpleTestCase):
     def test_task_probes_first_finding(self):
         c = fake_client({'exploration/findings': {'items': [{'finding_id': 'x'}, {'finding_id': '42'}]}})
         names = [x.name for x in contract.check(c, '7')]
-        self.assertEqual(names, ['health', 'tasks', 'pending', 'task', 'goals', 'outcome', 'activity', 'intents',
-                                 'findings', 'finding', 'retests'])
+        self.assertEqual(names, ['health', 'tasks', 'pending', 'llm-profiles', 'llm-pool', 'task', 'goals',
+                                 'outcome', 'activity', 'intents', 'findings', 'llm-usage', 'finding', 'retests'])
+        c.get_json.assert_any_call(['llm', 'records', 'by-model'], {'task': '7'})
         c.get_json.assert_any_call(['exploration', 'findings', '42', 'retests'], None)
         c.get_json.assert_any_call(['exploration', 'findings'], {'task_id': '7', 'page': '1', 'limit': '5'})
 
@@ -153,8 +156,9 @@ class CommandTests(SimpleTestCase):
 
     def test_json_output(self):
         spec = contract.Spec({'paths': {p: {'get': {'responses': {'200': {'content': {'application/json': {
-            'schema': {'type': 'object'}}}}}}} for p in ('/api/health', '/api/tasks', '/api/intercept/pending')}})
-        c = fake_client({'health': {}, 'tasks': {}, 'intercept/pending': {}})
+            'schema': {'type': 'object'}}}}}}} for p in PROBED}})
+        c = fake_client({'health': {}, 'tasks': {}, 'intercept/pending': {}, 'llm/profiles': {}, 'llm/pool': {}})
         with mock.patch.object(contract, 'load', return_value=spec):
             out = self.run_command(c, '--json')
-        self.assertEqual(json.loads(out), [{'name': 'health'}, {'name': 'tasks'}, {'name': 'pending'}])
+        self.assertEqual(json.loads(out), [{'name': n} for n in ('health', 'tasks', 'pending', 'llm-profiles',
+                                                                  'llm-pool')])

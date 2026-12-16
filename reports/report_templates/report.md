@@ -11,7 +11,8 @@
 - **Hosts:** {% for h in run.hosts %}{% if not forloop.first %}, {% endif %}{{ h|code }}{% endfor %}
 - **Check profile:** {{ run.profile|code }}
 - **Run:** {{ run.key|code }}, ARTEX task {{ run.task_id|code }}, ARTEX {{ run.artex_version|code }}
-- **Started:** {{ run.started }} by {{ run.started_by|code }}
+{% if run.models %}- **Models:** {% for m in run.models %}{% if not forloop.first %}, {% endif %}{{ m|code }}{% endfor %}
+{% endif %}- **Started:** {{ run.started }} by {{ run.started_by|code }}
 {% if run.finished %}- **Finished:** {{ run.finished }} ({{ run.end_reason|code }})
 {% endif %}- **Data snapshot:** `{{ data_sha256 }}`
 

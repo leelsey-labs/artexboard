@@ -46,6 +46,8 @@ def start_run(actor, profile, base_url, hosts=(), root_domain='', engagement='',
         raise InvalidInput("a run needs an engagement id (letters, digits, '.', '_' or '-'), so results stay with "
                            'one customer')
     w = session or writer(actor, client)
+    if profile.llm_profiles and not Run.objects.filter(key=key).exists():
+        request['llm_profile_ids'] = llm_ids(w.client, profile.llm_profiles)
     Run.objects.get_or_create(key=key, defaults={
         'profile': profile, 'schedule': schedule, 'base_url': base_url, 'hosts': hosts, 'root_domain': root_domain,
         'engagement': engagement, 'request': request, 'started_by': actor, 'state': Run.State.SUBMITTING,
@@ -53,6 +55,16 @@ def start_run(actor, profile, base_url, hosts=(), root_domain='', engagement='',
                    'error': ''} for s in scope],
     })
     return submit(actor, key, session=w)
+
+
+def llm_ids(client, names):
+    """ARTEX ids for LLM profile names, in order. A name ARTEX does not have stops the run before it starts."""
+    ids = {p.get('name'): str(p.get('id') or '') for p in client.llm_profiles()}
+    for n in names:
+        if not valid_id(ids.get(n, '')):
+            raise InvalidInput(f'ARTEX has no LLM profile named {n!r}; change the check profile or add it under '
+                               'LLM profiles')
+    return [int(ids[n]) for n in names]
 
 
 def needs_submit(run):

@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     'reports',
     'search',
     'scheduler',
+    'llm',
 ]
 
 MIDDLEWARE = [

@@ -28,6 +28,9 @@ class CheckProfileAdmin(PlainTitle, admin.ModelAdmin):
         (None, {'fields': ('slug', 'version', 'notes')}),
         ('ARTEX task', {'fields': ('task_mode', 'coverage_profile', 'coverage_risk_classes', 'timeout_seconds',
                                    'plan_quiet_mode', 'turbo', 'target_gate')}),
+        ('LLM', {'fields': ('llm_profiles',),
+                 'description': 'Pinning keeps the check on the providers named here. Profile names are looked up '
+                                'in ARTEX when a run starts; see LLM profiles.'}),
         ('Templates', {'fields': ('goal_template', 'description_template'),
                        'description': 'Django templates over the target: {{ base_url }}, {{ hosts|join:", " }}, '
                                       '{{ run_key }}, {{ root_domain }}, {{ engagement_id }}. A field the run does '

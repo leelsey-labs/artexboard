@@ -32,6 +32,7 @@ footer { margin-top: 3rem; color: #555; font-size: 13px; }
 <li><strong>Hosts:</strong> {% for h in run.hosts %}{% if not forloop.first %}, {% endif %}<code>{{ h }}</code>{% endfor %}</li>
 <li><strong>Check profile:</strong> <code>{{ run.profile }}</code></li>
 <li><strong>Run:</strong> <code>{{ run.key }}</code>, ARTEX task <code>{{ run.task_id }}</code>, ARTEX <code>{{ run.artex_version }}</code></li>
+{% if run.models %}<li><strong>Models:</strong> {% for m in run.models %}{% if not forloop.first %}, {% endif %}<code>{{ m }}</code>{% endfor %}</li>{% endif %}
 <li><strong>Started:</strong> {{ run.started }} by <code>{{ run.started_by }}</code></li>
 {% if run.finished %}<li><strong>Finished:</strong> {{ run.finished }} (<code>{{ run.end_reason }}</code>)</li>{% endif %}
 <li><strong>Data snapshot:</strong> <code>{{ data_sha256 }}</code></li>

@@ -30,6 +30,23 @@ def _int(v):
     return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
 
 
+def _llm(run, live):
+    """The LLMs the run pinned, by the names its check profile gave, and what the last sync saw in use."""
+    ids = [str(i) for i in (run.request or {}).get('llm_profile_ids') or []]
+    names = dict(zip(ids, run.profile.llm_profiles or []))
+    active = str(live.get('llm_active') or '')
+    state = str(live.get('llm_failover') or '')
+    return {
+        'chain': [names.get(i, f'#{i}') for i in ids],
+        'active': names.get(active, f'#{active}' if active else ''),
+        'failover': state if state not in ('', 'default', 'ready') else '',
+        'reason': live.get('llm_failover_reason') or '',
+        'usage': [{**u, 'input': f'{_int(u.get("input_tokens")):,}', 'output': f'{_int(u.get("output_tokens")):,}'}
+                  for u in live.get('llm_usage') or [] if isinstance(u, dict)],
+        'usage_error': live.get('llm_usage_error') or '',
+    }
+
+
 def _sync(run):
     _, _, errors = services.sync_runs([run.key])[0]
     if errors:
@@ -146,6 +163,7 @@ class RunAdmin(ReadOnlyMixin, admin.ModelAdmin):
             'can_publish': run.state in (Run.State.INGESTED, Run.State.REPORTED, Run.State.FINISHED, Run.State.ACTIVE)
             and user.has_perm('runs.publish_report'),
             'paused': bool(live.get('paused')),
+            'llm': _llm(run, live),
             'last_error': line(run.last_error, 600),
         }
 

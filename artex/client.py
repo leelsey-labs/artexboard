@@ -437,3 +437,37 @@ class Client:
             raise ArtexError("artex: request id must be 1-128 of letters, digits, '.', '_', ':' or '-'")
         self._do('POST', ['tasks', _id(task_id), 'intents', _id(intent_id), 'messages'],
                  body={'message': message, 'request_id': request_id})
+
+    # LLM settings. ARTEX never returns a key; one is sent only when it is replaced.
+
+    def llm_profiles(self):
+        return self._do('GET', ['llm', 'profiles']).get('profiles') or []
+
+    def llm_pool(self):
+        """Whether failover is on, and the chain in order with each profile's breaker state."""
+        return self._do('GET', ['llm', 'pool'])
+
+    def save_llm_profile(self, body):
+        """Create (id 0) or update a profile. Returns its id."""
+        return str(self._do('POST', ['llm', 'profiles'], body=body).get('id') or '')
+
+    def delete_llm_profile(self, profile_id):
+        self._do('DELETE', ['llm', 'profiles', _id(profile_id)])
+
+    def activate_llm_profile(self, profile_id):
+        self._do('POST', ['llm', 'profiles', 'active'], body={'id': int(_id(profile_id))})
+
+    def test_llm_profile(self, profile_id):
+        """One minimal completion through a stored profile: {ok, latency_ms, model} or {ok: false, error}."""
+        return self._do('POST', ['llm', 'test'], body={'profile_id': int(_id(profile_id))})
+
+    def set_llm_pool(self, enabled, bind_fallback):
+        self._do('PUT', ['settings'], body={'llm_pool_enabled': bool(enabled),
+                                            'llm_pool_bind_fallback': bool(bind_fallback)})
+
+    def reset_llm_pool(self, profile_id):
+        self._do('POST', ['llm', 'pool', 'reset'], body={'id': int(_id(profile_id))})
+
+    def llm_usage(self, task_id):
+        """One task's token use by model."""
+        return self._do('GET', ['llm', 'records', 'by-model'], {'task': _id(task_id)}).get('models') or []

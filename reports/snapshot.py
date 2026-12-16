@@ -133,6 +133,9 @@ def _run_info(r):
     }
     if r.finished_at:
         info['finished'] = _fmt(r.finished_at)
+    models = [str(u.get('model') or '') for u in (r.live or {}).get('llm_usage') or [] if isinstance(u, dict)]
+    if models:
+        info['models'] = models
     wall = _int((r.outcome or {}).get('wall_seconds'))
     if wall:
         info['wall_seconds'] = wall

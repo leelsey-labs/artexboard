@@ -18,6 +18,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from artex.client import ACTIVITY_PAGE, ArtexError, is_operator_question, is_terminal, normalise_finding
+from core.text import line
 
 from ..models import EvidencePackage, Finding, FindingRevision, Question, Run
 from .errors import ServiceError, SyncError
@@ -28,6 +29,7 @@ MAX_ACTIVITY_PAGES = 50  # per sync; the cursor resumes next time
 STALE_AFTER = timedelta(minutes=30)  # no activity while running counts as stalled
 PAUSE_MARKER = '(paused for operator input'  # starts the result ARTEX logs once an intent has paused
 WORKER_OUTPUT = ('text', 'tool_use', 'tool_result')
+USAGE_COUNTS = ('calls', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens')
 _DONE = (Run.State.INGESTED, Run.State.REPORTED)
 _FAILURES = (ArtexError, ServiceError, OSError)
 
@@ -68,6 +70,11 @@ def sync(ref, *, client=None, verifier=None, refresh=False, now=None):
     pending = client.list_pending()
     acts, cursor = read_activity(client, run.task_id, run.activity_cursor)
     terminal = is_terminal(task)
+    # Token use is shown, not ingested: failing to read it is reported on the run without failing the sync.
+    try:
+        usage, usage_error = usage_rows(client.llm_usage(run.task_id)), ''
+    except _FAILURES as exc:
+        usage, usage_error = (run.live or {}).get('llm_usage') or [], line(str(exc), 300)
 
     errs = []
     try:
@@ -111,6 +118,7 @@ def sync(ref, *, client=None, verifier=None, refresh=False, now=None):
         run.activity_cursor = max(run.activity_cursor, cursor)
         run.goals = goals
         run.live = live_view(task, open_questions(questions), count_pending(pending, run.task_id), stamp)
+        run.live.update(llm_usage=usage, llm_usage_error=usage_error)
         res.guards_ok = run.live['guards_ok']
         if not terminal and run.state in (Run.State.FINISHED, *_DONE):
             # ARTEX revived the task (a goal edit or rerun): it is live again.
@@ -293,6 +301,9 @@ def live_view(task, open_count, pending, now):
         'guards_ok': not task.get('turbo') and task.get('target_gate') is True,
         'planning': planning.get('state') or '', 'planning_reason': planning.get('reason') or '',
         'synced_at': now.astimezone(UTC).isoformat().replace('+00:00', 'Z'),
+        'llm_active': str(task.get('active_llm_profile_id') or ''),
+        'llm_failover': line(str(task.get('llm_failover_state') or ''), 32),
+        'llm_failover_reason': line(str(task.get('llm_failover_reason') or ''), 300),
     }
     quiet = last > 0 and now - datetime.fromtimestamp(last, UTC) > STALE_AFTER
     if is_terminal(task):
@@ -311,6 +322,14 @@ def live_view(task, open_count, pending, now):
         state = 'running'
     view['state'] = state
     return view
+
+
+def usage_rows(rows):
+    """Token use by model, as the board keeps it."""
+    def count(v):
+        return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+    return [{'model': line(str(r.get('model') or ''), 120), **{k: count(r.get(k)) for k in USAGE_COUNTS}}
+            for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
 
 
 def end_reason(task, goals):

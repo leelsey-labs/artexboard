@@ -40,6 +40,10 @@ class CheckProfile(models.Model):
         default=list, blank=True,
         help_text='Operator-approved scope rows added after creation: [{"kind": "root_domain", "value": '
                   '"{{ root_domain }}", "reason": "..."}]. Sandbox egress opens only for these.')
+    llm_profiles = models.JSONField(
+        default=list, blank=True, verbose_name='LLM profiles',
+        help_text='ARTEX LLM profile names in the order to try them: ["claude-main", "gpt-backup"]. Empty uses '
+                  "ARTEX's active profile.")
     description_template = models.TextField(blank=True)
     goal_template = models.TextField(help_text='ARTEX requires at least 80 bytes and the target named in the goal.')
     notes = models.TextField(blank=True)

@@ -1,0 +1,60 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "admin/base_site.html" %}
+{% load ui %}
+
+{% block breadcrumbs %}<ol class="breadcrumbs"><li><a href="{% url 'admin:index' %}">Home</a></li>
+<li><a href="{% url 'admin:app_list' 'llm' %}">LLM</a></li>
+<li aria-current="page">LLM profiles</li></ol>{% endblock %}
+
+{% block content %}
+<div id="content-main">
+<p class="ab-note">The models ARTEX runs on. ARTEX keeps these profiles and their keys, encrypted in its own database; this page reads them live and changes them through ARTEX. A task uses the active profile unless its check profile pins LLMs by name.</p>
+{% if error %}<p class="errornote">Could not read the LLM settings from ARTEX: {{ error }}</p>{% else %}
+
+<section class="ab-panel" aria-labelledby="pool-title">
+  <h2 id="pool-title">Failover</h2>
+  <div class="ab-panel-body">
+    <p class="{% if pool_on %}ab-quote{% else %}ab-note{% endif %}">{{ failover_note }}</p>
+    <p>Failover is {% if pool_on %}{{ "on"|badge:"amber" }}{% else %}{{ "off"|badge }}{% endif %}, and from pinned profiles {% if bind_fallback %}{{ "on"|badge:"amber" }}{% else %}{{ "off"|badge }}{% endif %}.</p>
+    {% if can_manage %}
+    <form method="post" action="{% url 'admin:llm_profile_pool' %}" class="ab-actions is-inline">{% csrf_token %}
+      <label><input type="checkbox" name="enabled"{% if pool_on %} checked{% endif %}> Fail over to other profiles</label>
+      <label><input type="checkbox" name="bind_fallback"{% if bind_fallback %} checked{% endif %}> Also from pinned profiles</label>
+      <button class="ab-btn">Save failover</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+<section class="ab-panel" aria-labelledby="profiles-title">
+  <h2 id="profiles-title">Profiles, in failover order</h2>
+  <table>
+    <thead><tr><th scope="col">Profile</th><th scope="col">Model and endpoint</th><th scope="col">Key</th><th scope="col">Failover</th><th scope="col">Health</th>{% if can_manage %}<th scope="col"><span class="ab-hidden">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td><strong>{{ r.name }}</strong>{% if r.active %} {{ "active"|badge:"green" }}{% endif %}<div class="ab-quiet">{{ r.format }}, id {{ r.id|default:"invalid" }}</div></td>
+      <td>{{ r.model }}<div class="ab-quiet">{{ r.base_url|default:"provider default" }}{% if r.proxy %}, through a proxy{% endif %}</div></td>
+      <td class="ab-nowrap">{% if r.key %}<span class="ab-id">{{ r.key }}</span>{% else %}<span class="ab-quiet">none</span>{% endif %}</td>
+      <td class="ab-nowrap">{% if r.excluded %}<span class="ab-quiet">kept out</span>{% else %}priority <span class="ab-num">{{ r.priority }}</span>{% endif %}</td>
+      <td>{{ r.state|badge:r.tone }}{% if r.fails %} <span class="ab-quiet"><span class="ab-num">{{ r.fails }}</span> failure{{ r.fails|pluralize }}</span>{% endif %}
+        {% if r.error %}<div class="ab-audit-error">{{ r.error }}</div>{% endif %}{% if r.last_at %}<div class="ab-quiet">{{ r.last_at|ago }}</div>{% endif %}</td>
+      {% if can_manage %}<td>{% if r.id %}<div class="ab-actions is-inline">
+        <a class="ab-btn" href="{% url 'admin:llm_profile_change' r.id %}">Change</a>
+        <form method="post" action="{% url 'admin:llm_profile_action' r.id 'test' %}">{% csrf_token %}<button class="ab-btn" title="Sends one short request, billed by the provider">Test</button></form>
+        {% if not r.active %}<form method="post" action="{% url 'admin:llm_profile_action' r.id 'activate' %}">{% csrf_token %}<button class="ab-btn">Make active</button></form>{% endif %}
+        {% if r.state != 'ok' %}<form method="post" action="{% url 'admin:llm_profile_action' r.id 'reset' %}">{% csrf_token %}<button class="ab-btn">Clear failures</button></form>{% endif %}
+        {% if not r.active %}<a class="ab-btn is-danger" href="{% url 'admin:llm_profile_delete' r.id %}">Delete</a>{% endif %}
+      </div>{% endif %}</td>{% endif %}
+    </tr>
+    {% empty %}
+    <tr><td colspan="6" class="ab-quiet">ARTEX has no LLM profiles, so it runs on the key in its own .env.{% if can_manage %} <a href="{% url 'admin:llm_profile_add' %}">Add a profile</a> to manage it here.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if can_manage %}<div class="ab-actions"><a class="ab-btn is-primary" href="{% url 'admin:llm_profile_add' %}">Add LLM profile</a></div>{% endif %}
+{% endif %}
+</div>
+{% endblock %}

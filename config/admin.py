@@ -4,7 +4,7 @@
 from django.contrib import admin
 
 # Work order rather than alphabetical: what operators open most comes first.
-APP_ORDER = ('runs', 'reports', 'scheduler', 'auth')
+APP_ORDER = ('runs', 'reports', 'scheduler', 'llm', 'auth')
 MODEL_ORDER = {'runs': ('Run', 'Question', 'Finding', 'CheckProfile')}
 
 

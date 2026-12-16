@@ -233,12 +233,14 @@ def _probe(c, spec, name, path, segs, query=None, status='200'):
 
 def check(c, task_id='', spec=None):
     """Probe the read-only endpoints the board uses and return a Check per endpoint. With a task id it also probes
-    that task's goals, outcome, activity, intents, findings and the first finding with its retests."""
+    that task's goals, outcome, activity, intents, findings, token use and the first finding with its retests."""
     spec = spec or load()
     probes = [
         ('health', '/api/health', ['health'], None),
         ('tasks', '/api/tasks', ['tasks'], None),
         ('pending', '/api/intercept/pending', ['intercept', 'pending'], None),
+        ('llm-profiles', '/api/llm/profiles', ['llm', 'profiles'], None),
+        ('llm-pool', '/api/llm/pool', ['llm', 'pool'], None),
     ]
     if task_id:
         if not artex.valid_id(task_id):
@@ -252,6 +254,7 @@ def check(c, task_id='', spec=None):
              {'task': task_id, 'page': '1', 'limit': '50'}),
             ('findings', '/api/exploration/findings', ['exploration', 'findings'],
              {'task_id': task_id, 'page': '1', 'limit': '5'}),
+            ('llm-usage', '/api/llm/records/by-model', ['llm', 'records', 'by-model'], {'task': task_id}),
         ]
     out, first_finding = [], ''
     for name, path, segs, query in probes:

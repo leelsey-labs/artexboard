@@ -12,6 +12,7 @@ ARTEX is used unmodified and pinned to a version. artexboard never imports its c
 - **Reports**: Markdown, HTML and JSON from a fixed data snapshot, with a quality gate for final reports, human triage (CVSS v3.1, CWE, OWASP) and comparison with an earlier run.
 - **Search**: BM25 over past findings of one engagement, with a context mode for language models.
 - **Scheduler**: cron schedules, a daemon that keeps runs synced, and Prometheus metrics for loopback clients or staff.
+- **LLM settings**: ARTEX's LLM profiles, read live from ARTEX: add, change, test, activate and delete them, turn failover on or off and clear a failing profile. A check profile can pin the LLMs its runs use, and each run shows the model in use and its token use by model.
 - **Contract check**: compares live ARTEX responses with the spec before a new ARTEX version is allowed.
 - **Sign-in**: password or OpenID Connect single sign-on, then an authenticator app (TOTP) with single-use recovery codes; lockout after repeated failures; password reset by email; an account security page with recent sign-in activity.
 
@@ -24,7 +25,9 @@ ARTEX is used unmodified and pinned to a version. artexboard never imports its c
 - **Audit before action.** Every write, triage and final report is recorded as an attempt and then its outcome. If the audit log cannot be written, the action does not run. Entries are hash-chained; `manage.py verify_audit_log` detects edited, removed, reordered or torn lines. ARTEX records every API decision under its single `ARTEX` account, so this log (with the admin user as actor) is the only record of who acted.
 - **Approvals pin what was approved.** Deciding looks the approval up first, refuses it if its input changed since it was shown, and records its tool, task and the SHA-256 of the exact input. An id that is no longer pending is refused.
 - **Engagement separation.** Every run belongs to one engagement. Search never crosses engagements and a report refuses a baseline from another one.
-- **Roles.** Django permissions: `start_run`, `control_run`, `decide_approval`, `answer_question`, `publish_report`, plus the model view/change permissions (finding triage needs `change_finding`). Give viewers only the view permissions.
+- **LLM keys stay in ARTEX.** An API key typed on the LLM page goes straight to ARTEX, which stores it encrypted; artexboard keeps no copy and shows only ARTEX's hint (the last four characters). It is kept out of the database, the session, the audit log (which records only whether a key was replaced) and error reports, and removed from any ARTEX error that quotes it. Saving a profile sends back every field ARTEX reported, so a proxy, custom headers, prices or retry overrides set in ARTEX are kept.
+- **Failover crosses providers.** With failover on, ARTEX moves a task to the next profile when a provider fails or refuses on safety or content grounds, so a refused request can reach another provider. A check profile that pins its LLMs keeps its runs on those providers while *Also from pinned profiles* stays off. A pinned name ARTEX does not have stops the run before its task is created.
+- **Roles.** Django permissions: `start_run`, `control_run`, `decide_approval`, `answer_question`, `publish_report`, `manage_llm`, plus the model view/change permissions (finding triage needs `change_finding`). Give viewers only the view permissions.
 - **Untrusted text stays inert.** Everything ARTEX reports was written from target-controlled data. The admin and terminal output escape it and strip control and bidi characters; Markdown puts it in code spans and fences longer than any backtick run inside; HTML escapes it and carries a strict Content-Security-Policy; search context wraps it in blocks marked with a random nonce.
 - **One writer per run.** Submission and answers take a short per-run lease instead of holding a database lock while ARTEX responds, so other work is never blocked. A second writer is refused at once; a crashed holder's lease expires after ten minutes.
 - **Session handling.** Redirects are never followed, so the session token cannot leave the configured origin. Plain `http` is accepted only for loopback addresses unless you opt in explicitly.
@@ -76,6 +79,7 @@ In the admin (`/admin/`):
 - **Questions**: answer an open `ask_operator` question. Only a hash and the length of the answer are kept.
 - **Findings**: revisions, evidence packages with verification status, and *Triage* (CVSS v3.1 vector, CWE, OWASP, exclusion, note).
 - **Reports**: download links; files are checked against their recorded SHA-256 before they are served.
+- **LLM profiles**: the profiles in failover order with their health, *Test* (one short request, billed by the provider), *Make active*, *Clear failures*, *Change*, *Delete* and the failover switches. Needs `view_profile` to read and `manage_llm` to change. Proxies and custom headers are still set in ARTEX.
 - **Check profiles** and **Schedules**: edited as records. A profile version that has run becomes read-only; use *Save as new* with a higher version.
 - **Search** (`/search/`): findings of one engagement, with a context mode for language models.
 - **Account security** (link in the header): authenticator, recovery codes, password, single sign-on link and recent sign-in activity, including refused attempts against your username. Replacing the authenticator or making new recovery codes asks for your current password.
@@ -98,7 +102,7 @@ Commands record `ARTEXBOARD_ACTOR` (default `$USER`) or `--actor` as the actor. 
 
 ## Check profiles
 
-Text fields are Django templates over the target: `{{ base_url }}`, `{{ hosts|join:", " }}`, `{{ run_key }}`, `{{ profile_id }}`, `{{ profile_version }}`, and `{{ root_domain }}` / `{{ engagement_id }}` when the run has them. Referring to a field the run does not have is an error. `intercept_rules` are task-level asset rules; `scope` rows are registered after creation as operator-approved scope, and sandbox egress opens only for these. See [runs/fixtures/web-api-baseline.json](runs/fixtures/web-api-baseline.json).
+Text fields are Django templates over the target: `{{ base_url }}`, `{{ hosts|join:", " }}`, `{{ run_key }}`, `{{ profile_id }}`, `{{ profile_version }}`, and `{{ root_domain }}` / `{{ engagement_id }}` when the run has them. Referring to a field the run does not have is an error. `intercept_rules` are task-level asset rules; `scope` rows are registered after creation as operator-approved scope, and sandbox egress opens only for these. `llm_profiles` lists ARTEX LLM profile names in the order to try them; they are looked up when a run starts, and an empty list leaves the run on ARTEX's active profile. See [runs/fixtures/web-api-baseline.json](runs/fixtures/web-api-baseline.json).
 
 ## Schedules
 
@@ -139,9 +143,10 @@ runs/        profiles, runs, findings, questions; services (submit, sync, contro
 reports/     CVSS, classification, snapshot, quality gate, rendering, publishing, downloads
 search/      BM25 search and the search page
 scheduler/   cron, schedules, daemon, metrics
+llm/         ARTEX LLM profiles and failover (no tables of its own)
 ```
 
-`artex/contract.json` is converted from `artex-research/analysis/spec/artex-board-control.openapi.yaml`.
+`artex/contract.json` is converted from `artex-research/analysis/spec/artex-board-control.openapi.yaml`; the `llm` paths were added here from the same ARTEX commit.
 
 ## Development
 
