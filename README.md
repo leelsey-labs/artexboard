@@ -109,7 +109,7 @@ Text fields are Django templates over the target: `{{ base_url }}`, `{{ hosts|jo
 
 ## Schedules
 
-A schedule runs one profile against one target on a five-field cron expression in its time zone. Each slot maps to a fixed run key, so a restarted daemon never submits a slot twice. A slot later than the grace period, or one that would overlap the schedule's previous unfinished run, is skipped and counted.
+A schedule runs one profile against one target on a five-field cron expression in its time zone. Each slot maps to a fixed run key, so a restarted daemon never submits a slot twice. A slot later than the grace period, or one that would overlap the schedule's previous unfinished run, is skipped and counted. A slot whose run cannot be started (a pinned LLM ARTEX no longer has, ARTEX unreachable, a profile that does not render) makes no run either, and is listed under *Waiting on you*.
 
 ## Report templates
 

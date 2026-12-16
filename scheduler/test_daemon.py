@@ -11,7 +11,7 @@ from django.utils import timezone
 from artex.fake import pending_dict
 from runs.models import Run
 from runs.overview import queue, waiting
-from runs.services import sync
+from runs.services import ServiceError, sync
 from runs.tests.base import ACTOR, FakeArtexTestCase
 
 from . import metrics
@@ -47,7 +47,8 @@ class WaitingTests(DaemonTestCase):
 
     def schedule(self, **kw):
         return Schedule.objects.create(slug='hourly', profile=self.profile, cron='0 * * * *', timezone='UTC',
-                                       base_url='https://app.example.test', engagement='acme-2026', **kw)
+                                       base_url='https://app.example.test', root_domain='example.test',
+                                       engagement='acme-2026', **kw)
 
     def test_a_late_slot_is_listed_until_the_next_slot_runs(self):
         s = self.schedule(last_slot=NOW - dt.timedelta(hours=2))
@@ -61,6 +62,16 @@ class WaitingTests(DaemonTestCase):
         s.refresh_from_db()
         self.assertEqual(s.last_skip, '')
         self.assertNotIn('Slot skipped', kinds(waiting(NOW)))
+
+    def test_a_slot_that_could_not_start_is_listed(self):
+        s = self.schedule(last_slot=NOW - dt.timedelta(minutes=40), last_run='before')
+        with mock.patch('scheduler.daemon.start_run', side_effect=ServiceError('no LLM profile named fast')):
+            self.daemon(NOW - dt.timedelta(minutes=25)).once()
+        s.refresh_from_db()
+        self.assertEqual((s.last_skip, s.last_run), ('failed', 'before'))
+        item = next(i for i in waiting(NOW) if i['kind'] == 'Slot skipped')
+        self.assertEqual(item['tone'], 'red')
+        self.assertIn('could not start its run', item['text'])
 
     def test_an_overlapping_slot_is_listed_as_amber(self):
         s = self.schedule(last_slot=NOW - dt.timedelta(minutes=40))

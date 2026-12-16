@@ -113,10 +113,12 @@ class Daemon:
                     self._log(f'schedule {s.slug} slot {stamp}: run {key} submitted')
                 except _FAILURES as exc:
                     self._log(f'schedule {s.slug} slot {stamp}: run {key}: {exc}')
+                    if not Run.objects.filter(key=key).exists():
+                        code = 'failed'  # stopped before the run was recorded: nothing else would show it
             s.last_slot, s.last_skip = slot, code
             if skip:
                 s.skipped += 1
-            else:
+            elif code != 'failed':
                 s.last_run = key
             s.save(update_fields=['last_slot', 'last_run', 'skipped', 'last_skip'])
 

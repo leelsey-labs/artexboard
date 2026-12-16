@@ -97,16 +97,21 @@ def _schedules():
                         'text': (f'ARTEX refused the run this schedule started: {line(r.last_error, 240)}. Fix the '
                                  'profile or the schedule before the next slot.')})
         if s.last_skip and s.last_slot:
-            slot, late = _local(s.last_slot, s.timezone), s.last_skip == 'late'
-            (red if late else amber).append({
+            slot, urgent = _local(s.last_slot, s.timezone), s.last_skip in ('late', 'failed')
+            if s.last_skip == 'failed':
+                text = (f'The slot at {slot} could not start its run, so no run was made: a pinned LLM ARTEX no '
+                        'longer has, ARTEX unreachable or a profile that does not render. The daemon log has the '
+                        'reason. Fix it, then start a run by hand if this one is needed.')
+            elif s.last_skip == 'late':
+                text = (f'The slot at {slot} came too late, past the grace period, so no run was made: the daemon '
+                        'was stopped or could not write to ARTEX. Start a run by hand if this one is needed.')
+            else:
+                text = (f'The slot at {slot} made no run, because the previous run of this schedule had not ended. '
+                        'Stop that run if it is stuck, or space the schedule out.')
+            (red if urgent else amber).append({
                 'key': f'skip:{s.pk}:{int(s.last_slot.timestamp())}', 'kind': 'Slot skipped',
-                'tone': 'red' if late else '', 'url': reverse('scheduler:list'), 'action': 'Open schedules',
-                'since': s.last_slot, 'meta': where,
-                'text': (f'The slot at {slot} came too late, past the grace period, so no run was made: the daemon '
-                         'was stopped or could not write to ARTEX. Start a run by hand if this one is needed.'
-                         if late else
-                         f'The slot at {slot} made no run, because the previous run of this schedule had not ended. '
-                         'Stop that run if it is stuck, or space the schedule out.')})
+                'tone': 'red' if urgent else '', 'url': reverse('scheduler:list'), 'action': 'Open schedules',
+                'since': s.last_slot, 'meta': where, 'text': text})
     return red, amber
 
 
