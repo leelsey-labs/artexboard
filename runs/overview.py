@@ -165,7 +165,7 @@ def queue(runs, questions, now=None, daemon=None):
                       'text': question_text(q.text, 280),
                       'meta': f'Run {q.run.key} for {q.run.engagement}, intent {q.intent_id}'})
     for r in Run.objects.filter(state=Run.State.INGESTED).annotate(
-            n=Count('findings', filter=Q(findings__exclude=False))).order_by('-ingested_at')[:10]:
+            n=Count('findings', filter=Q(findings__exclude=False))).order_by('-ingested_at'):
         quiet.append({'key': f'report:{r.pk}', 'kind': 'Ready to report', 'tone': 'quiet', 'url': _run_url(r),
                       'action': 'Open run',
                       'text': f'Collection finished with {r.n} finding{"s" if r.n != 1 else ""} to triage and '
@@ -198,9 +198,11 @@ def _audit():
 
 
 def _active():
-    runs = list(Run.objects.filter(state__in=ACTIVE).select_related('profile').order_by('-created_at')[:MAX_RUNS])
+    """Every run in flight and every open question, unbounded: an item cut from the queue would vanish from the
+    page and be emailed again when it came back."""
+    runs = list(Run.objects.filter(state__in=ACTIVE).select_related('profile').order_by('-created_at'))
     questions = list(Question.objects.filter(run__state__in=ACTIVE, answered=False, resumed=False)
-                     .select_related('run').order_by('-seq')[:20])
+                     .select_related('run').order_by('pk'))
     return runs, questions
 
 
@@ -215,8 +217,10 @@ def overview(now=None):
     runs, questions = _active()
     daemon = daemon_status(now)
     audit, audit_error = _audit()
+    queued = queue(runs, questions, now, daemon)
+    runs = runs[:MAX_RUNS]
     return {
-        'queue': queue(runs, questions, now, daemon),
+        'queue': queued,
         'runs': [{'run': r, 'live': r.live or {}, 'host': (r.hosts or [''])[0],
                   'approvals': _int((r.live or {}).get('pending_approvals')),
                   'questions': _int((r.live or {}).get('open_questions'))} for r in runs],

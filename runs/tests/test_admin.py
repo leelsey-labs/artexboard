@@ -135,6 +135,18 @@ class OverviewTests(FakeArtexTestCase):
         self.assertIn('task.create', page)
         self.assertIn('not running', page)
 
+    def test_queue_keeps_every_waiting_item(self):
+        from runs.overview import MAX_RUNS, waiting
+        old = self.active_run('0' * 16)
+        Question.objects.create(run=old, seq=1, intent_id='1', text='first')
+        for i in range(MAX_RUNS):
+            run = self.active_run(f'{i + 1:016x}')
+            Question.objects.create(run=run, seq=100 + i, intent_id='2', text='later')
+        Run.objects.filter(pk=old.pk).update(live={'pending_approvals': 1})
+        keys = {i['key'] for i in waiting()}
+        self.assertIn(f'approval:{old.pk}', keys)
+        self.assertEqual(sum(k.startswith('question:') for k in keys), MAX_RUNS + 1)
+
     def test_index_says_when_nothing_waits(self):
         with mock.patch.dict(metrics._state):
             metrics.record_tick(True)
