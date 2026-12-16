@@ -81,3 +81,16 @@ code.secret { font-size: 15px; letter-spacing: .05em; word-break: break-all; }
 .recovery-codes { columns: 2; font-size: 15px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-left: 20px; }
 .visually-hidden-field { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 input.code-field { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 20px; letter-spacing: .2em; }
+
+/* Console: the sections that stand in for ARTEX's own interface. */
+.subnav { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.subnav a { padding: 6px 10px; border-radius: 6px; font-size: 14px; color: var(--muted-strong); }
+.subnav a:hover { background: var(--panel-2); text-decoration: none; }
+.subnav a[aria-current="page"] { background: var(--panel-2); color: inherit; font-weight: 600; }
+textarea.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.transcript { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.transcript > li { padding: 8px 12px; border-left: 3px solid var(--line-2); background: var(--panel); border-radius: 0 8px 8px 0; }
+.transcript > li.error { border-left-color: var(--danger-text); }
+.transcript .meta { color: var(--muted); font-size: 12px; }
+.inline-fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.inline-fields label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }

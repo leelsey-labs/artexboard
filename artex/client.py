@@ -9,6 +9,7 @@ Replies are plain dicts. Every text field in them is written by the agent from t
 
 import json
 import re
+import secrets
 import threading
 import time
 import urllib.error
@@ -28,6 +29,9 @@ MAX_MESSAGE_RUNES = 4000
 MAX_EXTEND_SECONDS = 3600
 MAX_REPORT = 16 << 20
 MAX_EVIDENCE = 256 << 20
+MAX_UPLOAD = 32 << 20  # ARTEX's own HAR import limit
+MAX_DOWNLOAD = 256 << 20
+METHODS = ('GET', 'POST', 'PUT', 'PATCH', 'DELETE')
 TOKEN_RENEW_AFTER = 6 * 24 * 3600  # sessions last 7 days with no refresh
 TIMEOUT = 120
 FINDING_PAGE = 200  # ARTEX caps limit at 200
@@ -227,14 +231,16 @@ class Client:
         path = '/api/' + '/'.join(urllib.parse.quote(str(s), safe='') for s in segs)
         return self.origin + path + ('?' + urllib.parse.urlencode(query) if query else ''), path
 
-    def _open(self, method, segs, query=None, body=None, token='', accept='application/json'):
+    def _open(self, method, segs, query=None, body=None, token='', accept='application/json', content=None):
+        """content, if given, is (bytes, content type) sent as is instead of a JSON body."""
         url, path = self._url(segs, query)
-        data = json.dumps(body).encode() if body is not None else None
+        data, ctype = content if content is not None else (
+            json.dumps(body).encode() if body is not None else None, 'application/json')
         req = urllib.request.Request(url, data=data, method=method)
         req.add_header('Accept', accept)
         req.add_header('User-Agent', USER_AGENT)
         if data is not None:
-            req.add_header('Content-Type', 'application/json')
+            req.add_header('Content-Type', ctype)
         if token:
             req.add_header('Authorization', 'Bearer ' + token)
         try:
@@ -312,11 +318,11 @@ class Client:
         with self._lock:
             self._token = ''
 
-    def _authed(self, method, segs, query=None, body=None, accept='application/json'):
+    def _authed(self, method, segs, query=None, body=None, accept='application/json', content=None):
         """Open a request with the session, logging in again once on 401."""
         for attempt in range(2):
             token = self._session()
-            resp, path = self._open(method, segs, query, body, token, accept)
+            resp, path = self._open(method, segs, query, body, token, accept, content)
             if resp.status == 401 and attempt == 0:
                 self._read(resp, path, MAX_ERROR)
                 with self._lock:
@@ -325,8 +331,8 @@ class Client:
                 continue
             return resp, path
 
-    def _do(self, method, segs, query=None, body=None, raw=False):
-        resp, path = self._authed(method, segs, query, body)
+    def _do(self, method, segs, query=None, body=None, raw=False, content=None):
+        resp, path = self._authed(method, segs, query, body, content=content)
         data = self._read(resp, path, MAX_RESPONSE)
         self._check(method, path, resp.status, data)
         if raw:
@@ -338,11 +344,14 @@ class Client:
         except ValueError:
             raise ArtexError(f'artex: decode {method} {path}: not JSON') from None
 
-    def _stream(self, segs, query, accept, out, limit):
-        """GET a 2xx body into the binary file out, refusing more than limit bytes. Returns the size."""
+    def _stream(self, segs, query, accept, out, limit, headers=None):
+        """GET a 2xx body into the binary file out, refusing more than limit bytes. Returns the size. headers, a
+        dict, receives the reply's headers."""
         resp, path = self._authed('GET', segs, query, accept=accept)
         if not 200 <= resp.status <= 299:
             self._check('GET', path, resp.status, self._read(resp, path, MAX_ERROR))
+        if headers is not None:
+            headers.update({k.lower(): v for k, v in resp.headers.items()})
         n = 0
         with resp:
             while chunk := resp.read(1 << 16):
@@ -517,3 +526,57 @@ class Client:
     def llm_usage(self, task_id):
         """One task's token use by model."""
         return self._do('GET', ['llm', 'records', 'by-model'], {'task': _id(task_id)}).get('models') or []
+
+    # Generic calls, for the console pages that stand in for ARTEX's own UI. segs are path segments after /api/,
+    # each quoted whole; a segment that is an id should be checked with valid_id first.
+
+    def call(self, method, segs, query=None, body=None):
+        """A JSON request; returns the decoded reply ({} for an empty one)."""
+        if method not in METHODS:
+            raise ArtexError(f'artex: unsupported method {method!r}')
+        return self._do(method, [str(s) for s in segs], _query(query), body)
+
+    def send(self, method, segs, data, content_type, query=None):
+        """A request with a raw body (an upload); returns the decoded reply."""
+        if method not in METHODS:
+            raise ArtexError(f'artex: unsupported method {method!r}')
+        if len(data) > MAX_UPLOAD:
+            raise ArtexError(f'artex: upload exceeds {MAX_UPLOAD} bytes')
+        return self._do(method, [str(s) for s in segs], _query(query), content=(data, content_type))
+
+    def download(self, segs, out, query=None, accept='*/*', limit=MAX_DOWNLOAD):
+        """GET a body into the binary file out. Returns (size, headers)."""
+        headers = {}
+        n = self._stream([str(s) for s in segs], _query(query), accept, out, limit, headers)
+        return n, headers
+
+
+def _query(query):
+    """A query without unset values; booleans as ARTEX expects them."""
+    if not query:
+        return None
+    out = {k: ('true' if v is True else 'false' if v is False else v) for k, v in query.items()
+           if v is not None and v != ''}
+    return out or None
+
+
+def multipart(fields=None, files=None):
+    """(body, content type) of a multipart/form-data request. files maps a field name to (filename, bytes)."""
+    boundary = 'artexboard-' + secrets.token_hex(16)
+    parts = []
+    for name, value in (fields or {}).items():
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{_header_value(name)}"\r\n\r\n'
+                     .encode() + str(value).encode() + b'\r\n')
+    for name, (filename, data) in (files or {}).items():
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{_header_value(name)}"; '
+                     f'filename="{_header_value(filename)}"\r\nContent-Type: application/octet-stream\r\n\r\n'
+                     .encode() + data + b'\r\n')
+    parts.append(f'--{boundary}--\r\n'.encode())
+    return b''.join(parts), f'multipart/form-data; boundary={boundary}'
+
+
+def _header_value(s):
+    s = str(s)
+    if has_control(s) or '"' in s or '\\' in s:
+        raise ArtexError('artex: a form name or file name has characters that cannot be sent')
+    return s

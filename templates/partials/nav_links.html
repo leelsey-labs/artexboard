@@ -9,4 +9,5 @@
 {% if nav.schedules %}<a href="{% url 'scheduler:list' %}"{% if nav.section == 'schedules' %} aria-current="page"{% endif %}>Schedules</a>{% endif %}
 {% if nav.profiles %}<a href="{% url 'runs:profiles' %}"{% if nav.section == 'profiles' %} aria-current="page"{% endif %}>Check profiles</a>{% endif %}
 {% if nav.llm %}<a href="{% url 'llm:list' %}"{% if nav.section == 'llm' %} aria-current="page"{% endif %}>LLM</a>{% endif %}
+{% if nav.console %}<a href="{% url 'console:index' %}"{% if nav.section == 'console' %} aria-current="page"{% endif %}>Console</a>{% endif %}
 {% if nav.artex %}<a href="{% url 'artex:connection' %}"{% if nav.section == 'artex' %} aria-current="page"{% endif %}>ARTEX</a>{% endif %}

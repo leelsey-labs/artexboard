@@ -11,7 +11,7 @@ REFRESH_HEADER = 'X-Board-Refresh'  # sent by app.js when a page checks itself
 RUN_SECTIONS = (('approvals', 'approvals'), ('question', 'questions'), ('answer', 'questions'),
                 ('finding', 'findings'), ('triage', 'findings'), ('profile', 'profiles'))
 SECTIONS = {'reports': 'reports', 'scheduler': 'schedules', 'artex': 'artex', 'llm': 'llm', 'search': 'search',
-            'accounts': 'account'}
+            'accounts': 'account', 'console': 'console'}
 
 
 def section(match):
@@ -44,6 +44,7 @@ def board(request):
         'profiles': perm('runs.view_checkprofile'),
         'artex': perm('artex.view_connection') or perm('artex.manage_connection'),
         'llm': perm('llm.view_profile') or perm('llm.manage_llm'),
+        'console': perm('console.view_console'),
         'admin': may_administer(user),
     }
     return out

@@ -1,0 +1,27 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Console</h1>
+    <p class="subtitle">Everything ARTEX's own interface offers, read live from ARTEX. Changes pass the version gate and are recorded in the audit log with your name.</p>
+  </div>
+</div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read ARTEX: {{ error }}</p>{% else %}
+{% if posture.ungated_unfinished_tasks or posture.turbo_unfinished_tasks %}
+<p class="form-errors" role="alert">{{ posture.ungated_unfinished_tasks|default:0 }} unfinished task{{ posture.ungated_unfinished_tasks|pluralize }} run{{ posture.ungated_unfinished_tasks|pluralize:"s," }} without the target gate, and {{ posture.turbo_unfinished_tasks|default:0 }} with turbo (automatic approval) on.</p>
+{% endif %}
+<section class="card" aria-labelledby="server-title">
+  <h2 id="server-title">ARTEX</h2>
+  <table class="kv">
+    <tr><th scope="row">Version</th><td>{{ health.version }}{% if health.latest_version and health.latest_version != health.version %} <span class="muted small">(latest {{ health.latest_version }})</span>{% endif %}</td></tr>
+    {% if health.isolation %}<tr><th scope="row">Isolation</th><td>{{ health.isolation }}</td></tr>{% endif %}
+    {% for k, v in stats.items %}{% if v|stringformat:"s"|length < 40 %}<tr><th scope="row">{{ k|cut:"_"|capfirst }}</th><td class="num">{{ v }}</td></tr>{% endif %}{% endfor %}
+  </table>
+</section>
+{% endif %}
+{% endblock %}
