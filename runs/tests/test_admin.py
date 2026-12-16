@@ -35,14 +35,27 @@ class AdminTests(FakeArtexTestCase):
             self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 200, name)
 
     def test_start_run(self):
-        r = self.client.post(reverse('runs:start'), {
-            'profile': self.profile.pk, 'base_url': 'https://app.example.test', 'hosts': '',
-            'root_domain': 'example.test', 'engagement': 'acme-2026'})
+        key = self.client.get(reverse('runs:start')).context['form'].initial['run_key']
+        data = {'profile': self.profile.pk, 'base_url': 'https://app.example.test', 'hosts': '',
+                'root_domain': 'example.test', 'engagement': 'acme-2026', 'run_key': key}
+        r = self.client.post(reverse('runs:start'), data)
         self.assertEqual(r.status_code, 302)
+        again = self.client.post(reverse('runs:start'), data)  # sent twice: the same run, not a second task
+        self.assertRedirects(again, r['Location'], fetch_redirect_response=False)
         run = self.only_run()
+        self.assertEqual(run.key, key)
         self.assertEqual(run.state, Run.State.ACTIVE)
         self.assertEqual(run.started_by, 'ops')
         self.assertIn('"actor":"ops"', self.audit_text())
+
+    def test_start_refuses_a_key_it_did_not_issue(self):
+        run = self.start()
+        r = self.client.post(reverse('runs:start'), {
+            'profile': self.profile.pk, 'base_url': 'https://app.example.test', 'hosts': '',
+            'root_domain': 'example.test', 'engagement': 'other-2026', 'run_key': run.key})
+        self.assertContains(r, 'This form has expired')
+        self.assertEqual(Run.objects.count(), 1)
+        self.assertNotEqual(r.context['form'].data['run_key'], run.key)
 
     def test_viewer_cannot_control(self):
         run = self.start()

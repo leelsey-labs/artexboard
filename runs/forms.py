@@ -15,6 +15,7 @@ class StartRunForm(forms.Form):
                             widget=forms.Textarea(attrs={'rows': 3}))
     root_domain = forms.CharField(required=False, max_length=253)
     engagement = forms.CharField(max_length=64)
+    run_key = forms.CharField(widget=forms.HiddenInput, required=False, max_length=32)
 
     def clean_hosts(self):
         return [h.strip() for h in self.cleaned_data['hosts'].splitlines() if h.strip()]

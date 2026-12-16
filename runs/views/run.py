@@ -234,19 +234,44 @@ def _facts(run):
             ('ARTEX task', run.task_id or 'not created yet')]
 
 
+START_KEYS = 'runs_start_keys'
+
+
+def _issue_key(request):
+    """A run key for one form: sending the form twice then reaches the same run instead of starting two."""
+    key = services.new_run_key()
+    request.session[START_KEYS] = [*request.session.get(START_KEYS, [])[-19:], key]
+    return key
+
+
 @member
 def start(request):
     need(request, 'start_run')
     form = StartRunForm(request.POST or None, initial={'profile': request.GET.get('profile')})
+    key = request.POST.get('run_key', '')
+    if key not in request.session.get(START_KEYS, []):
+        key = ''  # only keys this session was given: never another run's
     if request.method == 'POST' and form.is_valid():
         d = form.cleaned_data
-        try:
-            r = services.start_run(actor(request), d['profile'], d['base_url'], d['hosts'], d['root_domain'],
-                                   d['engagement'])
-            messages.success(request, f'Started run {r.key} as ARTEX task {r.task_id or "(pending)"}.')
-            return redirect('runs:detail', r.pk)
-        except FAILURES as exc:
-            fail(request, exc)
+        done = Run.objects.filter(key=key).first() if key else None
+        if done is not None:
+            messages.info(request, f'This form already started run {done.key}.')
+            return redirect('runs:detail', done.pk)
+        if not key:
+            form.add_error(None, 'This form has expired. Check it and send it again.')
+        else:
+            try:
+                r = services.start_run(actor(request), d['profile'], d['base_url'], d['hosts'], d['root_domain'],
+                                       d['engagement'], run_key=key)
+                messages.success(request, f'Started run {r.key} as ARTEX task {r.task_id or "(pending)"}.')
+                return redirect('runs:detail', r.pk)
+            except FAILURES as exc:
+                fail(request, exc)
+    if request.method == 'POST':
+        form.data = form.data.copy()
+        form.data['run_key'] = key or _issue_key(request)
+    else:
+        form.initial['run_key'] = _issue_key(request)
     return form_page(request, form, 'Start a run', submit='Start run', back=reverse('runs:list'), subject='Runs',
                      intro='The profile is rendered for this target and sent to ARTEX with turbo off, the target '
                            'gate on and a time limit. Hosts outside the scope rows wait for your approval.')

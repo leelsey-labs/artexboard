@@ -34,8 +34,9 @@ def resolve_profile(profile):
 
 def start_run(actor, profile, base_url, hosts=(), root_domain='', engagement='', *, run_key=None, schedule=None,
               client=None, session=None):
-    """Render a profile for a target, record the run and submit it. With run_key (a schedule slot), a run already
-    recorded under that key is submitted again instead of being created twice."""
+    """Render a profile for a target, record the run and submit it. With run_key (a schedule slot, or the key a
+    start form was given), a run already recorded under that key is submitted again instead of being created
+    twice."""
     profile = resolve_profile(profile)
     key = run_key or new_run_key()
     try:
