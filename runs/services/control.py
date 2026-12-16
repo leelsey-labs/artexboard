@@ -14,6 +14,7 @@ from artex.client import MAX_EXTEND_SECONDS, APIError, ArtexError, InvalidID, is
     valid_waiver_reason
 from audit.log import AuditError
 from core.text import line
+from engagements.enforce import blocked
 
 from ..models import Run
 from .errors import InvalidInput, ServiceError
@@ -41,6 +42,8 @@ def resume(actor, task_id, *, client=None):
 
 def _control(actor, task_id, action, client):
     task_id = _task_id(task_id)
+    if action == 'resume' and (why := blocked(task_id)):
+        raise ServiceError(f'task {task_id} stays paused: {why}')
     w = writer(actor, client)
 
     def act():

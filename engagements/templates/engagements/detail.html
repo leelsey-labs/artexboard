@@ -1,0 +1,39 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ e.name }} {{ status|badge:tone }}</h1>
+    <p class="subtitle"><a href="{% url 'engagements:list' %}">Engagements</a> · <span class="id">{{ e.slug }}</span> · {{ e.client }}</p>
+  </div>
+  {% if can_change %}<div class="actions">
+    <a class="btn light" href="{% url 'engagements:edit' e.pk %}">Change</a>
+    {% if e.closed %}<form method="post" action="{% url 'engagements:reopen' e.pk %}" class="inline-form">{% csrf_token %}<button class="btn light">Reopen</button></form>
+    {% else %}<form method="post" action="{% url 'engagements:close' e.pk %}" class="inline-form" data-confirm="Close {{ e.slug }}? The daemon pauses its running tasks and no new run starts.">{% csrf_token %}<button class="btn danger">Close</button></form>{% endif %}
+  </div>{% endif %}
+</div>
+{% if problem %}<p class="form-errors" role="alert">No run can start: {{ problem }}.</p>{% endif %}
+<section class="card">
+  <table class="kv">
+    <tr><th scope="row">Authorised window</th><td>{% if e.starts_at %}{{ e.starts_at|date:"Y-m-d H:i T" }} to {{ e.ends_at|date:"Y-m-d H:i T" }}{% else %}not set{% endif %}</td></tr>
+    <tr><th scope="row">Authorisation</th><td>{% if e.authorisation_sha256 %}<a href="{% url 'engagements:authorisation' e.pk %}">{{ e.authorisation_name|default:"download" }}</a> <span class="id muted">{{ e.authorisation_sha256 }}</span>{% else %}<span class="danger-text">none on file</span>{% endif %}{% if e.authorised_by %}<div class="muted small">signed by {{ e.authorised_by }}</div>{% endif %}</td></tr>
+    {% if e.contact %}<tr><th scope="row">Contact</th><td class="prose">{{ e.contact }}</td></tr>{% endif %}
+    {% if e.notes %}<tr><th scope="row">Notes</th><td class="prose">{{ e.notes }}</td></tr>{% endif %}
+    <tr><th scope="row">Findings</th><td>{% for s, n in severities.items %}{{ s|severity }} <span class="num">{{ n }}</span> {% endfor %}</td></tr>
+    <tr><th scope="row">Last change</th><td>{{ e.updated_at|ago }}{% if e.updated_by %} by {{ e.updated_by }}{% endif %}</td></tr>
+  </table>
+</section>
+<section class="card"><h2>Scope</h2>{% if scope %}<pre class="text">{{ scope }}</pre>{% else %}<p class="muted">None: no run can start.</p>{% endif %}
+  <h2>Exclusions</h2>{% if exclusions %}<pre class="text">{{ exclusions }}</pre>{% else %}<p class="muted">None.</p>{% endif %}</section>
+<section class="card">
+  <h2>Runs <span class="muted num">{{ run_count }}</span></h2>
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr><th scope="col">Run</th><th scope="col">Profile</th><th scope="col">Target</th><th scope="col">State</th><th scope="col">Started</th></tr></thead>
+    <tbody>{% for r in runs %}<tr data-href="{% url 'runs:detail' r.pk %}"><td data-label="Run"><a class="id" href="{% url 'runs:detail' r.pk %}">{{ r.key }}</a></td><td data-label="Profile">{{ r.profile_label }}</td><td data-label="Target">{{ r.base_url }}</td><td data-label="State">{{ r.state|run_state }}</td><td data-label="Started">{{ r.created_at|ago }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="empty">No runs yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

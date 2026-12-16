@@ -148,6 +148,14 @@ def queue(runs, questions, now=None, daemon=None):
             red.append({'key': f'limit-{step}:{r.pk}', 'kind': kind, 'tone': 'red', 'url': _run_url(r),
                         'action': 'Open run', 'text': text,
                         'meta': f'{where}, task {r.task_id}', 'since': r.limit_paused_at})
+        if r.state == Run.State.ACTIVE and r.window_paused_at:
+            resumed = r.paused_since is None
+            red.append({'key': f'window-{"resumed" if resumed else "paused"}:{r.pk}', 'tone': 'red',
+                        'kind': 'Engagement window over', 'url': _run_url(r), 'action': 'Open run',
+                        'since': r.window_paused_at, 'meta': f'{where}, task {r.task_id}',
+                        'text': ("The engagement's authorised window ended or it was closed, so the board paused the "
+                                 'task' + (', and it is running again. Stop it now.' if resumed else
+                                           '. Stop it, or reopen the window under Engagements and resume it.'))})
         if r.state == Run.State.SUBMITTING and r.last_error:
             red.append({'key': f'submit:{r.pk}', 'kind': 'Submission unresolved', 'tone': 'red', 'url': _run_url(r),
                         'action': 'Open run',

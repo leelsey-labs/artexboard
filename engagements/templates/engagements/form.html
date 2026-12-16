@@ -1,0 +1,18 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header"><div><h1>{{ title }}</h1><p class="subtitle"><a href="{{ back }}">Engagements</a></p></div></div>
+<div class="form-page">
+<section class="card">
+  <form method="post" enctype="multipart/form-data" class="stack" novalidate>{% csrf_token %}
+    <p class="form-note muted">Times are in {{ TIME_ZONE|default:"the board's time zone" }}. Scope rows are {"kind": "domain" | "host" | "ip" | "cidr", "value": "...", "note": "..."}; a domain covers its subdomains, and exclusions win.</p>
+    {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    {% if e.authorisation_sha256 %}<p class="small">On file: {{ e.authorisation_name }} <span class="id muted">{{ e.authorisation_sha256 }}</span>. Upload another to replace it.</p>{% endif %}
+    <div class="form-grid">{% for field in form.visible_fields %}{% include "partials/field.html" %}{% endfor %}</div>
+    <div class="actions"><button type="submit" class="btn">Save engagement</button><a class="btn light" href="{{ back }}">Cancel</a></div>
+  </form>
+</section>
+</div>
+{% endblock %}

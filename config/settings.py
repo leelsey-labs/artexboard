@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     'audit',
     'accounts',
     'artex',
+    'engagements',
     'runs',
     'reports',
     'search',

@@ -1,0 +1,33 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Engagements</h1><p class="subtitle">Each customer's authorised work: what may be tested, when, and the signed authorisation. A run starts only inside its engagement's window and scope.</p></div>
+  {% if can_add %}<div class="actions"><a class="btn" href="{% url 'engagements:add' %}">Add an engagement</a></div>{% endif %}
+</div>
+{% include "partials/filters.html" %}
+<section class="card">
+  <div class="table-wrap">
+  <table class="stack-sm">
+    <thead><tr><th scope="col">Engagement</th><th scope="col">Client</th><th scope="col">Window</th><th scope="col">Status</th><th scope="col">Runs</th></tr></thead>
+    <tbody>
+    {% for x in rows %}
+    <tr data-href="{% url 'engagements:detail' x.e.pk %}">
+      <td data-label="Engagement"><a href="{% url 'engagements:detail' x.e.pk %}">{{ x.e.name }}</a> <span class="muted id">{{ x.e.slug }}</span></td>
+      <td data-label="Client">{{ x.e.client }}</td>
+      <td data-label="Window">{% if x.e.starts_at %}{{ x.e.starts_at|date:"Y-m-d H:i" }} – {{ x.e.ends_at|date:"Y-m-d H:i" }}{% else %}<span class="muted">not set</span>{% endif %}</td>
+      <td data-label="Status">{{ x.status.0|badge:x.status.1 }}{% if x.status.2 %}<div class="muted small">{{ x.status.2 }}</div>{% endif %}</td>
+      <td data-label="Runs" class="num">{{ x.runs }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="empty">{% if filters.narrowed %}No engagements match.{% else %}No engagements yet.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% include "partials/pagination.html" %}
+</section>
+{% endblock %}

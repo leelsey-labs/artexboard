@@ -14,6 +14,7 @@ from django.utils import timezone
 from artex.client import ArtexError, is_terminal
 from artex.connection import current
 from audit.log import AuditError
+from engagements import enforce as windows
 from runs.models import Run
 from runs.services import ServiceError, guard_text, needs_submit, start_run, submit, sync, writer
 from runs.services.ingest import count_pending
@@ -65,6 +66,7 @@ class Daemon:
             self._step('resuming submissions', self._resume_scheduled, w, now)
         self._step('syncing', self._sync_runs, now)
         self._step('time limits', self._enforce_limits, w, now)
+        self._step('engagement windows', self._enforce_windows, w, now)
         metrics.record_tick(w is not None, self.now(), self._gate_error)
         self._notify(now)
 
@@ -205,6 +207,20 @@ class Daemon:
                               f'{describe(limit_seconds(r))}')
             except _ITEM_FAILURES as exc:
                 self._log(f'run {r.key}: time limit: {exc}')
+
+    def _enforce_windows(self, w, now):
+        for r, problem in windows.due(now):
+            if w is None:
+                if ('window', r.pk) not in self._limit_warned:
+                    self._limit_warned.add(('window', r.pk))
+                    self._log(f'run {r.key} task {r.task_id}: {problem}, but writes are paused, so the board cannot '
+                              'pause it')
+                continue
+            try:
+                if windows.enforce(w, r, problem, now):
+                    self._log(f'run {r.key} task {r.task_id}: paused, {problem}')
+            except _ITEM_FAILURES as exc:
+                self._log(f'run {r.key}: engagement window: {exc}')
 
     def _notify(self, now):
         try:

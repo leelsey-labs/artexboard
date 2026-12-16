@@ -112,6 +112,9 @@ class Run(models.Model):
     paused_since = models.DateTimeField(null=True, blank=True, help_text='When the board saw the current pause begin.')
     limit_paused_at = models.DateTimeField(null=True, blank=True,
                                            help_text='When the board paused the task for running past its time limit.')
+    window_paused_at = models.DateTimeField(null=True, blank=True,
+                                            help_text="When the board paused the task as its engagement's window "
+                                                      'ended or the engagement was closed.')
 
     class Meta:
         ordering = ['-created_at']

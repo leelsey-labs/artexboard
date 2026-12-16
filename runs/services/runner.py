@@ -8,6 +8,7 @@ import secrets
 
 from artex.client import APIError, ArtexError, UnsafeTask, definite, guard_issues, valid_id
 from audit.log import AuditError
+from engagements import policy
 
 from ..models import CheckProfile, Run
 from ..profiles import render, valid_engagement
@@ -46,8 +47,14 @@ def start_run(actor, profile, base_url, hosts=(), root_domain='', engagement='',
     if not valid_engagement(engagement):
         raise InvalidInput("a run needs an engagement id (letters, digits, '.', '_' or '-'), so results stay with "
                            'one customer')
+    known = Run.objects.filter(key=key).exists()
+    if not known:
+        try:
+            policy.check(engagement, base_url, hosts, scope, request.get('intercept_rules') or [])
+        except policy.OutOfBounds as exc:
+            raise InvalidInput(str(exc)) from None
     w = session or writer(actor, client)
-    if profile.llm_profiles and not Run.objects.filter(key=key).exists():
+    if profile.llm_profiles and not known:
         request['llm_profile_ids'] = llm_ids(w.client, profile.llm_profiles)
     Run.objects.get_or_create(key=key, defaults={
         'profile': profile, 'schedule': schedule, 'base_url': base_url, 'hosts': hosts, 'root_domain': root_domain,
@@ -84,6 +91,10 @@ def submit(actor, ref, *, client=None, session=None):
             if run.state == Run.State.SUBMIT_FAILED:
                 raise ServiceError(f'run {run.key} was refused by ARTEX ({run.last_error}); start a new run')
             if run.state == Run.State.SUBMITTING:
+                try:
+                    policy.check_run(run)
+                except policy.OutOfBounds as exc:
+                    raise ServiceError(f'run {run.key} cannot be submitted: {exc}') from None
                 lease.renew()
                 _submit_task(w, run)
             if run.state == Run.State.ACTIVE:

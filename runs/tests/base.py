@@ -1,18 +1,30 @@
 # SPDX-FileCopyrightText: 2026 Leelsey
 # SPDX-License-Identifier: MIT
 
+import datetime as dt
 import shutil
 import tempfile
 from pathlib import Path
 
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from artex.fake import FakeArtex
+from engagements.models import Engagement
 from runs.models import CheckProfile, Run
 from runs.services import start_run
 
 ACTOR = 'tester'
 KEY = 'abcdef0123456789'
+
+
+def open_engagement(slug, **fields):
+    """An engagement open now for a year, over example.test, with an authorisation on file."""
+    now = timezone.now()
+    defaults = {'name': slug, 'client': 'ACME', 'starts_at': now - dt.timedelta(days=1),
+                'ends_at': now + dt.timedelta(days=365), 'scope': [{'kind': 'domain', 'value': 'example.test'}],
+                'authorisation_sha256': '0' * 64, **fields}
+    return Engagement.objects.update_or_create(slug=slug, defaults=defaults)[0]
 
 
 class FakeArtexTestCase(TestCase):
@@ -30,6 +42,8 @@ class FakeArtexTestCase(TestCase):
         self.audit_path = tmp / 'audit.jsonl'
         self.configure(self.versions)
         self.profile = CheckProfile.objects.get(slug='web-api-baseline')
+        for slug in ('acme-2026', 'acme', 'other-2026'):
+            open_engagement(slug)
 
     def configure(self, versions=None, **extra):
         values = {**self.fake.settings(versions), 'AUDIT_LOG': self.audit_path, 'DATA_DIR': self.tmp / 'data',

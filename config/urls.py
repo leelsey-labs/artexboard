@@ -16,6 +16,7 @@ urlpatterns = [
     path('search/', include('search.urls')),
     path('artex/', include('artex.urls')),
     path('llm/', include('llm.urls')),
+    path('engagements/', include('engagements.urls')),
     path('console/', include('console.urls')),
     path('metrics', metrics_view, name='metrics'),
     path('admin/', admin.site.urls),
