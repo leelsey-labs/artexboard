@@ -1,0 +1,1 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}{# SPDX-License-Identifier: MIT #}{% autoescape off %}Reset your artexboard password{% endautoescape %}

@@ -1,0 +1,15 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "accounts/base.html" %}
+
+{% block card %}
+<h1>Two-step verification</h1>
+<p class="ab-lede">Password accepted for <strong>{{ username }}</strong>. Now enter the code your authenticator app shows for artexboard.</p>
+{% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
+<form method="post" novalidate>{% csrf_token %}
+  <div class="form-row">{{ form.code.errors }}<label for="{{ form.code.id_for_label }}">{{ form.code.label }}</label>{{ form.code }}
+    <p class="help" id="{{ form.code.auto_id }}_helptext">{{ form.code.help_text }}</p></div>
+  <button type="submit" class="ab-btn ab-wide is-primary">Verify</button>
+</form>
+<p class="ab-card-link"><a href="{% url 'admin:login' %}">Sign in as someone else</a></p>
+{% endblock %}

@@ -12,6 +12,23 @@ class BoardAdminSite(admin.AdminSite):
     site_header = site_title = 'artexboard'
     index_title = 'Operations'
     site_url = None  # the site is the admin; a "View site" link would only loop back
+    logout_template = 'accounts/logged_out.html'
+
+    def login(self, request, extra_context=None):
+        from accounts.views import login_view
+        return login_view(request)
+
+    def password_change(self, request, extra_context=None):
+        """Django's own view, with the change recorded in the audit log."""
+        from django.contrib.admin.forms import AdminPasswordChangeForm
+        from django.urls import reverse
+
+        from accounts.account import PasswordChange
+        request.current_app = self.name
+        return PasswordChange.as_view(
+            form_class=self.password_change_form or AdminPasswordChangeForm,
+            success_url=reverse('admin:password_change_done', current_app=self.name),
+            extra_context={**self.each_context(request), **(extra_context or {})})(request)
 
     def get_app_list(self, request, app_label=None):
         apps = super().get_app_list(request, app_label)

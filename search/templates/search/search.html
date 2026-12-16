@@ -13,7 +13,7 @@
 {% for field in form %}
   <div class="form-row{% if field.field.widget.input_type == 'checkbox' %} ab-check{% endif %}">{{ field.errors }}{% if field.field.widget.input_type == 'checkbox' %}{{ field }} {{ field.label_tag }}{% else %}{{ field.label_tag }}{{ field }}{% endif %}{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}</div>
 {% endfor %}
-<div class="ab-actions" style="margin-top:18px"><button type="submit" class="ab-btn is-primary">Search</button></div>
+<div class="ab-actions is-foot"><button type="submit" class="ab-btn is-primary">Search</button></div>
 </form>
 {% if hits is not None %}
 {% if envelope %}

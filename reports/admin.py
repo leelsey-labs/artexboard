@@ -36,7 +36,7 @@ class ReportAdmin(PlainTitle, admin.ModelAdmin):
     @admin.display(description='Download')
     def downloads(self, obj):
         names = [n for n in ('report.html', 'report.md', 'report.json') if n in (obj.files or {})] + ['manifest.json']
-        return format_html('<span class="ab-actions" style="margin:0">{}</span>', format_html_join(
+        return format_html('<span class="ab-actions is-inline">{}</span>', format_html_join(
             '', '<a class="ab-btn" href="{}">{}</a>', ((reverse('reports:download', args=[obj.pk, n]), n) for n in names)))
 
     def get_queryset(self, request):

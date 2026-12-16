@@ -79,6 +79,8 @@ def _audit():
         return [], line(str(exc), 200)
     rows, settled = [], set()
     for e in entries:
+        if str(e.get('action', '')).startswith('auth.'):
+            continue  # sign-ins have their own page, and refused ones would crowd out control actions
         key = (e.get('actor'), e.get('action'), e.get('target'))
         if e.get('phase') == 'attempt':
             if key in settled:

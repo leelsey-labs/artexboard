@@ -1,0 +1,9 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "accounts/base.html" %}
+
+{% block card %}
+<h1>Signed out</h1>
+<p class="ab-lede">On a shared computer, also close this browser window.</p>
+<a class="ab-btn ab-wide is-primary" href="{% url 'admin:login' %}">Sign in again</a>
+{% endblock %}

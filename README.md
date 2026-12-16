@@ -13,6 +13,7 @@ ARTEX is used unmodified and pinned to a version. artexboard never imports its c
 - **Search**: BM25 over past findings of one engagement, with a context mode for language models.
 - **Scheduler**: cron schedules, a daemon that keeps runs synced, and Prometheus metrics for loopback clients or staff.
 - **Contract check**: compares live ARTEX responses with the spec before a new ARTEX version is allowed.
+- **Sign-in**: password or OpenID Connect single sign-on, then an authenticator app (TOTP) with single-use recovery codes; lockout after repeated failures; password reset by email; an account security page with recent sign-in activity.
 
 ## Safety behaviour
 
@@ -27,6 +28,11 @@ ARTEX is used unmodified and pinned to a version. artexboard never imports its c
 - **Untrusted text stays inert.** Everything ARTEX reports was written from target-controlled data. The admin and terminal output escape it and strip control and bidi characters; Markdown puts it in code spans and fences longer than any backtick run inside; HTML escapes it and carries a strict Content-Security-Policy; search context wraps it in blocks marked with a random nonce.
 - **One writer per run.** Submission and answers take a short per-run lease instead of holding a database lock while ARTEX responds, so other work is never blocked. A second writer is refused at once; a crashed holder's lease expires after ten minutes.
 - **Session handling.** Redirects are never followed, so the session token cannot leave the configured origin. Plain `http` is accepted only for loopback addresses unless you opt in explicitly.
+- **Two-step sign-in.** An authenticator app is required by default (`ARTEXBOARD_REQUIRE_2FA`): a user without one sets it up before the first sign-in completes, and a session that signed in without a second factor is signed out. Nobody is signed in until the last step passes, each step can be reached only from the one before, and the session key changes after the first. A code works once, and recovery codes are stored only as hashes.
+- **Lockout.** Five failures within 15 minutes lock that account from that address; an address, or an account across addresses, gets four times as many. Codes, re-confirmation and reset requests are limited the same way. Behind a proxy (`ARTEXBOARD_BEHIND_PROXY=true`) the address is the one the proxy appended to `X-Forwarded-For`; clients whose address cannot be read share one count. While locked out, a password or code is not checked at all, including on the account pages and the password change. *Failed sign-ins* in the admin lists current failures; deleting them lifts a lockout.
+- **Sign-ins are audited.** Sign-ins, refusals, sign-outs, password changes and resets, authenticator changes and admin changes to users and groups go to the audit log. A sign-in or account change that cannot be recorded does not happen.
+- **Single sign-on.** OpenID Connect with the authorisation code flow, PKCE, state and nonce. ID tokens must be RS256-signed by a key from the provider's JWKS and name this client; other algorithms are refused. A provider account is matched to an existing staff user once, by `ARTEXBOARD_OIDC_USERNAME_CLAIM` (`email` must be verified by the provider), and by its subject after that; accounts are never created, and an account already linked at the provider is not linked again (*Unlink single sign-on* in Users clears it). A provider that reports `mfa`, or methods of two different kinds, in `amr` counts as the second step; otherwise the local authenticator is still asked for. Use a single-tenant issuer and a claim users cannot change themselves.
+- **Content Security Policy.** Admin pages allow scripts, styles and images from this site only, with no inline code, and cannot be framed.
 
 ## Requirements
 
@@ -52,7 +58,14 @@ venv/bin/python manage.py doctor                      # ARTEX version, gate, aud
 venv/bin/python manage.py runserver                   # http://127.0.0.1:8000/
 ```
 
-In production, run `venv/bin/python manage.py collectstatic`, then `venv/bin/gunicorn config.wsgi` behind a TLS proxy with `ARTEXBOARD_DEBUG=false`, `ARTEXBOARD_ALLOWED_HOSTS`, `ARTEXBOARD_HTTPS=true` and, if the proxy sets `X-Forwarded-Proto`, `ARTEXBOARD_BEHIND_PROXY=true`. Run `manage.py daemon` as a separate service.
+At the first sign-in, artexboard asks for an authenticator app (any TOTP app) and shows ten recovery codes once.
+
+Optional sign-in settings in `.env`:
+
+- **Single sign-on**: `ARTEXBOARD_OIDC_ISSUER`, `ARTEXBOARD_OIDC_CLIENT_ID`, `ARTEXBOARD_OIDC_CLIENT_SECRET` and, for the button, `ARTEXBOARD_OIDC_NAME`. Register `https://<host>/admin/login/sso/callback/` as the redirect URI and sign ID tokens with RS256. `ARTEXBOARD_PASSWORD_LOGIN=false` then turns password sign-in off.
+- **Password reset by email**: `ARTEXBOARD_EMAIL_HOST` (or `console` to print messages during development), `ARTEXBOARD_EMAIL_PORT`, `ARTEXBOARD_EMAIL_USER`, `ARTEXBOARD_EMAIL_PASSWORD`, `ARTEXBOARD_EMAIL_SECURITY` (`starttls`, `tls` or `none`) and `ARTEXBOARD_EMAIL_FROM`. A reset sets only the password; the authenticator is still needed.
+
+In production, run `venv/bin/python manage.py collectstatic`, then `venv/bin/gunicorn config.wsgi` behind a TLS proxy with `ARTEXBOARD_DEBUG=false`, `ARTEXBOARD_ALLOWED_HOSTS`, `ARTEXBOARD_HTTPS=true` and, if the proxy sets `X-Forwarded-Proto` and appends the client address to `X-Forwarded-For`, `ARTEXBOARD_BEHIND_PROXY=true`. Run `manage.py daemon` as a separate service.
 
 ## Usage
 
@@ -65,6 +78,8 @@ In the admin (`/admin/`):
 - **Reports**: download links; files are checked against their recorded SHA-256 before they are served.
 - **Check profiles** and **Schedules**: edited as records. A profile version that has run becomes read-only; use *Save as new* with a higher version.
 - **Search** (`/search/`): findings of one engagement, with a context mode for language models.
+- **Account security** (link in the header): authenticator, recovery codes, password, single sign-on link and recent sign-in activity, including refused attempts against your username. Replacing the authenticator or making new recovery codes asks for your current password.
+- **Users**: two-step status per user, *Reset two-step verification* for a lost phone and *Unlink single sign-on*.
 
 Management commands:
 
@@ -76,6 +91,7 @@ venv/bin/python manage.py daemon                 # schedules, resumed submission
 venv/bin/python manage.py contract [--task 42]   # compare live responses with the spec
 venv/bin/python manage.py verify_audit_log
 venv/bin/python manage.py doctor
+venv/bin/python manage.py reset_two_factor <username>   # lost phone, when no administrator can sign in
 ```
 
 Commands record `ARTEXBOARD_ACTOR` (default `$USER`) or `--actor` as the actor. Metrics are at `/metrics`.
@@ -115,8 +131,9 @@ Files are private to the user (`0600`, directories `0700`) and written atomicall
 
 ```
 config/      settings, URLs, environment loading, admin site
-core/        text sanitising, badges and times for the admin, admin theme
+core/        text sanitising, outbound HTTP helpers, badges and times for the admin, admin theme
 audit/       hash-chained audit log
+accounts/    sign-in: two-step verification, lockout, single sign-on, password reset, account security
 artex/       ARTEX client, contract check and spec (contract.json), fake server for tests
 runs/        profiles, runs, findings, questions; services (submit, sync, control); admin
 reports/     CVSS, classification, snapshot, quality gate, rendering, publishing, downloads
@@ -133,7 +150,7 @@ venv/bin/python manage.py check
 venv/bin/python manage.py test
 ```
 
-Tests need only `ARTEXBOARD_SECRET_KEY` (from `.env` or the environment). They run against an in-process fake ARTEX, so nothing contacts a real server, and give the same result whatever `.env` sets for debugging and HTTPS.
+Tests need only `ARTEXBOARD_SECRET_KEY` (from `.env` or the environment). They run against an in-process fake ARTEX and a fake OpenID provider, so nothing contacts a real server, and give the same result whatever `.env` sets for debugging, HTTPS and sign-in.
 
 ## Licence
 

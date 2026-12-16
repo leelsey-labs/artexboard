@@ -1,0 +1,10 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends signed_in|yesno:"accounts/page.html,accounts/base.html" %}
+
+{% block card %}
+<h1>Save your recovery codes</h1>
+<p class="ab-lede">If you lose your phone, each code signs you in once in place of the app. This is the only time they are shown: keep them in your password manager.</p>
+<ul class="ab-codes" aria-label="Recovery codes">{% for code in codes %}<li>{{ code }}</li>{% endfor %}</ul>
+<a class="ab-btn ab-wide is-primary" href="{{ next }}">I have saved them</a>
+{% endblock %}

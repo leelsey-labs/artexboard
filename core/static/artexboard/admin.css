@@ -248,6 +248,8 @@ html[data-theme="dark"] .ab-btn.is-primary, html[data-theme="dark"] .ab-btn.is-a
 }
 .ab-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 20px; }
 .ab-actions form { display: inline; margin: 0; }
+.ab-actions.is-foot { margin-top: 18px; }
+.ab-actions.is-inline { margin: 0; }
 
 /* Status line and panels. */
 
@@ -288,6 +290,11 @@ details.ab-raw summary { cursor: pointer; color: var(--ab-cobalt); font-weight: 
 .ab-form .ab-check label { display: inline; font-weight: 400; }
 .ab-quote { font-size: 0.9375rem; line-height: 1.55; border-left: 4px solid var(--ab-amber-edge); background: var(--ab-amber-tint); padding: 12px 14px; border-radius: 0 4px 4px 0; margin: 0 0 18px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 72ch; color: var(--body-loud-color); }
 .ab-note { color: var(--ab-quiet); max-width: 72ch; margin: 0 0 16px; }
+.ab-quote-label { margin-bottom: 6px; }
+.ab-facts.ab-panel-body { padding: 12px 14px; }
+.ab-grow { flex: 1; min-width: 0; }
+.ab-pre { white-space: pre-wrap; }
+.ab-wrap { overflow-wrap: anywhere; }
 
 @media (max-width: 1024px) {
   .ab-cols { grid-template-columns: minmax(0, 1fr); }
@@ -335,3 +342,57 @@ details.ab-raw summary { cursor: pointer; color: var(--ab-cobalt); font-weight: 
 .ab-approval .ab-strip-kind { overflow-wrap: anywhere; }
 .ab-decide { display: flex; flex-direction: column; gap: 8px; margin: 0; }
 .ab-run .ab-strip, .ab-finding .ab-strip { margin-bottom: 12px; }
+
+/* Sign-in and account security. One narrow card under the usual header; the code fields are set like the codes
+   an authenticator shows, so typing one in reads the same as the app. */
+
+.ab-auth #main { display: block; }
+.ab-auth #content { float: none; width: auto; max-width: 25rem; margin: 48px auto 24px; padding: 0 20px; }
+.ab-card { background: var(--ab-surface); border: 1px solid var(--ab-rule); border-top: 4px solid var(--ab-ink); border-radius: 4px; padding: 24px 26px 22px; }
+html[data-theme="dark"] .ab-card { border-top-color: var(--ab-amber-edge); }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] .ab-card { border-top-color: var(--ab-amber-edge); } }
+.ab-card.is-page { max-width: 30rem; }
+.ab-card h1 { font-family: var(--ab-display); font-size: 1.625rem; margin: 0 0 6px; color: var(--body-loud-color); }
+.ab-card .ab-lede { color: var(--ab-quiet); margin: 0 0 20px; line-height: 1.5; }
+.ab-card .form-row { padding: 0; margin: 0 0 14px; border: 0; overflow: visible; }
+.ab-card label { display: block; font-weight: 600; margin: 0 0 6px; padding: 0; float: none; width: auto; }
+.ab-card label strong { font-weight: 600; }
+.ab-card input[type=text], .ab-card input[type=password], .ab-card input[type=email] {
+  width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 6px; font-size: 1rem;
+}
+.ab-card .help { margin: 6px 0 0; padding: 0; }
+.ab-card .errornote { margin: 0 0 16px; }
+.ab-card .errorlist { margin: 0 0 6px; }
+.ab-card a.ab-btn { text-decoration: none; }
+.ab-steps label { font-weight: 400; }
+.ab-wide { display: flex; width: 100%; box-sizing: border-box; justify-content: center; padding: 10px 14px; font-size: 0.9375rem; }
+.ab-or { display: flex; align-items: center; gap: 10px; color: var(--ab-quiet); font-size: 0.8125rem; margin: 18px 0 16px; }
+.ab-or::before, .ab-or::after { content: ""; flex: 1; border-top: 1px solid var(--ab-rule); }
+.ab-card-link { margin: 14px 0 0; font-size: 0.875rem; text-align: center; }
+.ab-card-foot { max-width: 25rem; margin: 14px auto 0; font-size: 0.8125rem; color: var(--ab-quiet); text-align: center; }
+.ab-card input.ab-code { font-family: var(--font-family-monospace); font-size: 1.375rem; letter-spacing: 0.2em; text-align: center; padding: 8px 10px; }
+.ab-steps { margin: 0 0 18px; padding: 0; counter-reset: ab-step; }
+.ab-steps > li { list-style: none; counter-increment: ab-step; position: relative; padding: 0 0 14px 36px; }
+.ab-steps > li::before {
+  content: counter(ab-step); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--ab-ink); color: var(--ab-surface); font-family: var(--ab-display); font-size: 0.8125rem;
+  display: grid; place-items: center;
+}
+.ab-steps p { margin: 0 0 8px; padding: 0; }
+.ab-qr { display: block; width: 176px; height: 176px; margin: 6px 0 10px; border: 1px solid var(--ab-rule); border-radius: 4px; }
+.ab-secret { font-family: var(--font-family-monospace); font-size: 0.9375rem; letter-spacing: 0.04em; user-select: all; overflow-wrap: anywhere; color: var(--body-loud-color); }
+.ab-codes {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0 0 20px; padding: 14px 16px;
+  background: var(--darkened-bg); border: 1px solid var(--hairline-color); border-radius: 4px;
+  font-family: var(--font-family-monospace); font-size: 0.875rem; user-select: all;
+}
+.ab-codes li { list-style: none; white-space: nowrap; }
+.ab-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); border: 0; padding: 0; }
+.ab-account { max-width: 46rem; }
+.ab-account .ab-panel-body p { margin: 0 0 10px; }
+.ab-account .ab-actions { margin: 4px 0 0; }
+@media (max-width: 767px) {
+  .ab-auth #content { margin-top: 24px; padding: 0 12px; }
+  .ab-card { padding: 20px 18px 18px; }
+  .ab-codes { grid-template-columns: minmax(0, 1fr); }
+}

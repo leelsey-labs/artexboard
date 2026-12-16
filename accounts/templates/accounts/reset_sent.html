@@ -1,0 +1,9 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "accounts/base.html" %}
+
+{% block card %}
+<h1>Check your email</h1>
+<p class="ab-lede">If that address belongs to an account, a link is on its way. It works once, for an hour. Nothing arriving? Check the address, then ask an administrator.</p>
+<a class="ab-btn ab-wide" href="{% url 'admin:login' %}">Back to sign in</a>
+{% endblock %}

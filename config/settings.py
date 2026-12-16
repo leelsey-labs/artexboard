@@ -6,6 +6,7 @@
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
+from django.utils.csp import CSP
 
 from .env import env_bool, env_int, env_list, env_required, env_str, load_env_file
 
@@ -26,6 +27,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'core',
     'audit',
+    'accounts',
     'artex',
     'runs',
     'reports',
@@ -35,10 +37,12 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'django.middleware.csp.ContentSecurityPolicyMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'accounts.middleware.SecondFactorMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -103,8 +107,48 @@ SECURE_SSL_REDIRECT = HTTPS
 SESSION_COOKIE_SECURE = HTTPS
 CSRF_COOKIE_SECURE = HTTPS
 SECURE_HSTS_SECONDS = env_int('ARTEXBOARD_HSTS_SECONDS', 31_536_000 if HTTPS else 0)
-if env_bool('ARTEXBOARD_BEHIND_PROXY', False):
+BEHIND_PROXY = env_bool('ARTEXBOARD_BEHIND_PROXY', False)
+if BEHIND_PROXY:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# Pages load nothing inline and nothing from elsewhere. Reports set their own, stricter policy.
+SECURE_CSP = {
+    'default-src': [CSP.NONE], 'script-src': [CSP.SELF], 'style-src': [CSP.SELF], 'img-src': [CSP.SELF, 'data:'],
+    'font-src': [CSP.SELF], 'connect-src': [CSP.SELF], 'form-action': [CSP.SELF], 'frame-ancestors': [CSP.NONE],
+    'base-uri': [CSP.NONE], 'object-src': [CSP.NONE],
+}
+
+# Sign-in. Two-step verification (an authenticator app) is required unless turned off.
+REQUIRE_2FA = env_bool('ARTEXBOARD_REQUIRE_2FA', True)
+PASSWORD_LOGIN = env_bool('ARTEXBOARD_PASSWORD_LOGIN', True)
+LOGIN_MAX_FAILURES = env_int('ARTEXBOARD_LOGIN_MAX_FAILURES', 5)
+LOGIN_LOCKOUT_MINUTES = env_int('ARTEXBOARD_LOGIN_LOCKOUT_MINUTES', 15)
+if LOGIN_MAX_FAILURES < 1 or LOGIN_LOCKOUT_MINUTES < 1:
+    raise ImproperlyConfigured('ARTEXBOARD_LOGIN_MAX_FAILURES and ARTEXBOARD_LOGIN_LOCKOUT_MINUTES must be 1 or more.')
+# Single sign-on with OpenID Connect; off while the issuer is empty.
+OIDC_ISSUER = env_str('ARTEXBOARD_OIDC_ISSUER')
+OIDC_CLIENT_ID = env_str('ARTEXBOARD_OIDC_CLIENT_ID')
+OIDC_CLIENT_SECRET = env_str('ARTEXBOARD_OIDC_CLIENT_SECRET')
+OIDC_NAME = env_str('ARTEXBOARD_OIDC_NAME', 'single sign-on')
+OIDC_USERNAME_CLAIM = env_str('ARTEXBOARD_OIDC_USERNAME_CLAIM', 'email')
+if OIDC_ISSUER and not (OIDC_CLIENT_ID and OIDC_CLIENT_SECRET):
+    raise ImproperlyConfigured('Single sign-on needs ARTEXBOARD_OIDC_CLIENT_ID and ARTEXBOARD_OIDC_CLIENT_SECRET.')
+if not PASSWORD_LOGIN and not OIDC_ISSUER:
+    raise ImproperlyConfigured('ARTEXBOARD_PASSWORD_LOGIN=false needs single sign-on (ARTEXBOARD_OIDC_ISSUER).')
+# Email, for password resets; off while the host is empty. "console" prints messages instead of sending them.
+EMAIL_HOST = env_str('ARTEXBOARD_EMAIL_HOST')
+if EMAIL_HOST == 'console':
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+EMAIL_PORT = env_int('ARTEXBOARD_EMAIL_PORT', 587)
+EMAIL_HOST_USER = env_str('ARTEXBOARD_EMAIL_USER')
+EMAIL_HOST_PASSWORD = env_str('ARTEXBOARD_EMAIL_PASSWORD')
+EMAIL_SECURITY = env_str('ARTEXBOARD_EMAIL_SECURITY', 'starttls')
+if EMAIL_SECURITY not in ('starttls', 'tls', 'none'):
+    raise ImproperlyConfigured('ARTEXBOARD_EMAIL_SECURITY must be starttls, tls or none.')
+EMAIL_USE_TLS = EMAIL_SECURITY == 'starttls'
+EMAIL_USE_SSL = EMAIL_SECURITY == 'tls'
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = env_str('ARTEXBOARD_EMAIL_FROM', 'artexboard@localhost')
+PASSWORD_RESET_TIMEOUT = 3600
 
 # ARTEX. Reads need the URL and password; writes also need the server version on the allow-list.
 ARTEX_URL = env_str('ARTEXBOARD_ARTEX_URL')

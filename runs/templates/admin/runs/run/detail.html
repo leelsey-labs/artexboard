@@ -70,7 +70,7 @@
     {% for q in questions %}
       <div class="ab-goal">
         <div>{% if q.obj.open %}{{ "waiting"|badge:"amber" }}{% elif q.obj.answered %}{{ "answered"|badge:"green" }}{% else %}{{ "moved on"|badge:"quiet" }}{% endif %}</div>
-        <div style="flex:1; min-width:0"><div class="ab-prose">{{ q.text }}</div><div class="ab-quiet">Intent {{ q.obj.intent_id }}, {{ q.obj.ts|ago }}{% if q.obj.answered_by %}, answered by {{ q.obj.answered_by }}{% endif %}</div></div>
+        <div class="ab-grow"><div class="ab-prose">{{ q.text }}</div><div class="ab-quiet">Intent {{ q.obj.intent_id }}, {{ q.obj.ts|ago }}{% if q.obj.answered_by %}, answered by {{ q.obj.answered_by }}{% endif %}</div></div>
         {% if q.obj.open %}<a class="ab-btn is-primary" href="{% url 'admin:runs_question_answer' q.obj.pk %}">Answer</a>{% endif %}
       </div>
     {% empty %}

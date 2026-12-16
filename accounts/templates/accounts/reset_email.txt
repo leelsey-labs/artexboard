@@ -1,0 +1,6 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}{# SPDX-License-Identifier: MIT #}{% autoescape off %}Someone asked to reset the artexboard password for {{ user.get_username }}. If it was you, choose a new password within an hour:
+
+{{ protocol }}://{{ domain }}{% url 'accounts:reset_confirm' uidb64=uid token=token %}
+
+If it was not you, ignore this email: your password stays as it is. The request is in the artexboard audit log.
+{% endautoescape %}

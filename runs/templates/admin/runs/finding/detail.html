@@ -16,7 +16,7 @@
 
 <div class="ab-cols">
 <div>
-  {% if text.summary %}<section class="ab-panel"><h2>Summary</h2><div class="ab-panel-body"><div class="ab-prose" style="white-space: pre-wrap">{{ text.summary }}</div></div></section>{% endif %}
+  {% if text.summary %}<section class="ab-panel"><h2>Summary</h2><div class="ab-panel-body"><div class="ab-prose ab-pre">{{ text.summary }}</div></div></section>{% endif %}
   {% if text.evidence %}<section class="ab-panel"><h2>Evidence as ARTEX wrote it</h2><div class="ab-panel-body"><pre class="ab-text">{{ text.evidence }}</pre></div></section>{% endif %}
 
   <section class="ab-panel">
@@ -25,7 +25,7 @@
       <thead><tr><th scope="col">Role</th><th scope="col">Request</th><th scope="col">Status</th><th scope="col">Captured</th></tr></thead>
       <tbody>
       {% for b in bindings %}
-      <tr><td>{{ b.role }}</td><td><span class="ab-id">{{ b.method }}</span> <span style="overflow-wrap:anywhere">{{ b.url }}</span></td><td class="ab-num">{{ b.status }}</td><td>{{ b.at|ago }}</td></tr>
+      <tr><td>{{ b.role }}</td><td><span class="ab-id">{{ b.method }}</span> <span class="ab-wrap">{{ b.url }}</span></td><td class="ab-num">{{ b.status }}</td><td>{{ b.at|ago }}</td></tr>
       {% empty %}
       <tr><td colspan="4" class="ab-quiet">No traffic is bound to this finding, so its evidence cannot be checked against recorded requests.</td></tr>
       {% endfor %}
@@ -35,7 +35,7 @@
 
   {% if text.report %}<section class="ab-panel"><h2>Report text</h2><div class="ab-panel-body"><pre class="ab-text">{{ text.report }}</pre></div></section>{% endif %}
   {% if text.confidence_rationale or text.counterevidence or text.verification_note %}
-  <section class="ab-panel"><h2>Verification notes</h2><div class="ab-panel-body ab-prose" style="white-space: pre-wrap">{% if text.verification_note %}{{ text.verification_note }}
+  <section class="ab-panel"><h2>Verification notes</h2><div class="ab-panel-body ab-prose ab-pre">{% if text.verification_note %}{{ text.verification_note }}
 {% endif %}{% if text.confidence_rationale %}{{ text.confidence_rationale }}
 {% endif %}{% if text.counterevidence %}Counter-evidence: {{ text.counterevidence }}{% endif %}</div></section>
   {% endif %}

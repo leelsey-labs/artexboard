@@ -4,3 +4,4 @@
 {% load static %}
 
 {% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'artexboard/admin.css' %}">{% endblock %}
+{% block userlinks %}<a href="{% url 'accounts:account' %}">Account security</a> / {{ block.super }}{% endblock %}

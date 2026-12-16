@@ -8,9 +8,9 @@
 
 {% block content %}
 <div id="content-main" class="ab-form">
-{% if facts %}<dl class="ab-facts ab-panel ab-panel-body" style="padding:12px 14px">{% for k, v in facts %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>{% endif %}
+{% if facts %}<dl class="ab-facts ab-panel ab-panel-body">{% for k, v in facts %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>{% endif %}
 {% if intro %}<p class="ab-note">{{ intro }}</p>{% endif %}
-{% if quote %}{% if quote_label %}<p class="ab-quiet" style="margin-bottom:6px">{{ quote_label }}</p>{% endif %}<blockquote class="ab-quote">{{ quote }}</blockquote>{% endif %}
+{% if quote %}{% if quote_label %}<p class="ab-quiet ab-quote-label">{{ quote_label }}</p>{% endif %}<blockquote class="ab-quote">{{ quote }}</blockquote>{% endif %}
 <form method="post" novalidate>{% csrf_token %}
 {% if form.non_field_errors %}<div class="errornote">{{ form.non_field_errors|join:" " }}</div>{% endif %}
 {% for field in form %}
@@ -20,7 +20,7 @@
     {% if field.help_text %}<p class="help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
   </div>
 {% endfor %}
-<div class="ab-actions" style="margin-top:18px">
+<div class="ab-actions is-foot">
   <button type="submit" class="ab-btn {% if danger %}is-danger{% else %}is-primary{% endif %}">{{ submit }}</button>
   {% if back %}<a class="ab-btn" href="{{ back }}">Cancel</a>{% endif %}
 </div>

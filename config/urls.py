@@ -11,5 +11,6 @@ urlpatterns = [
     path('reports/', include('reports.urls')),
     path('search/', include('search.urls')),
     path('metrics', include('scheduler.urls')),
+    path('admin/', include('accounts.urls')),
     path('admin/', admin.site.urls),
 ]
