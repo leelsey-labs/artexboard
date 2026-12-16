@@ -1,0 +1,17 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui static %}
+
+{% block content %}
+<div class="page-header"><div><h1>Task categories</h1></div></div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the categories: {{ error }}</p>{% endif %}
+<section class="card">
+  <ul class="items">{% for c in rows %}<li>
+    {% if can_manage %}<form method="post" class="inline-fields">{% csrf_token %}<input type="hidden" name="id" value="{{ c.id }}"><label for="cat-{{ c.id }}" class="sr-only">Name</label><input id="cat-{{ c.id }}" name="name" value="{{ c.name }}" maxlength="80" required><button class="btn light small">Rename</button></form>
+    <form method="post" class="inline-form" data-confirm="Delete category {{ c.name }}? Its tasks keep running without a category.">{% csrf_token %}<input type="hidden" name="id" value="{{ c.id }}"><input type="hidden" name="delete" value="1"><button class="link small">Delete</button></form>{% else %}{{ c.name }}{% endif %}
+  </li>{% empty %}<li class="muted">No categories.</li>{% endfor %}</ul>
+  {% if can_manage %}<form method="post" class="inline-fields">{% csrf_token %}<label for="new-cat">New category</label><input id="new-cat" name="name" maxlength="80" required><button class="btn small">Add</button></form>{% endif %}
+</section>
+{% endblock %}

@@ -94,3 +94,8 @@ textarea.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospa
 .transcript .meta { color: var(--muted); font-size: 12px; }
 .inline-fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .inline-fields label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent, inherit); text-decoration: underline; cursor: pointer; font: inherit; }
+.actions.wrap { flex-wrap: wrap; }
+.transcript-entry { border-bottom: 1px solid var(--line, #ddd); padding: 6px 0; }
+.transcript-entry.error .summary { color: var(--danger, #b00020); }
+.transcript-entry details pre { max-height: 24rem; }

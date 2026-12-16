@@ -1,0 +1,32 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui static %}
+
+{% block content %}
+<div class="page-header"><div><h1>Archived tasks</h1><p class="subtitle">Cold packages ARTEX keeps outside its live database.</p></div></div>
+{% include "console/nav.html" %}
+<form method="get" class="filters inline-fields">
+  <label for="f-q" class="sr-only">Search</label><input id="f-q" name="q" value="{{ q }}" placeholder="Name or description">
+  <label for="f-state" class="sr-only">State</label><select id="f-state" name="state"><option value="">Any state</option>{% for s in states %}<option value="{{ s }}"{% if s == state %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+  <button class="btn light small">Filter</button>
+</form>
+{% if error %}<p class="form-errors" role="alert">Could not read the archives: {{ error }}</p>{% endif %}
+<section class="card">
+  <form method="post" action="{% url 'console:archive_bulk' %}">{% csrf_token %}
+  {% if can_manage %}<div class="bulk-bar bulk-form" data-selection-bar="pk"><span data-selection-label="pk">Select archives to act on them.</span>
+    <button class="btn light small" name="action" value="restore">Restore</button>
+    <button class="btn danger small" name="action" value="delete" data-confirm="Delete the selected archives ({count}) for good? This cannot be undone.">Delete</button></div>{% endif %}
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr>{% if can_manage %}<th class="check" scope="col"><label class="check-hit"><input type="checkbox" data-select-all="pk" aria-label="Select all archives"></label></th>{% endif %}<th scope="col">Task</th><th scope="col">State</th><th scope="col">Size</th><th scope="col">SHA-256</th></tr></thead>
+    <tbody>{% for a in rows %}<tr>{% if can_manage %}<td class="check"><label class="check-hit"><input type="checkbox" name="pk" value="{{ a.id }}" aria-label="Select archive {{ a.id }}"></label></td>{% endif %}
+      <td data-label="Task">{{ a.task_name|default:a.task_description|truncatechars:80 }}<div class="muted small id">task #{{ a.task_id }}</div></td>
+      <td data-label="State">{{ a.state }}{% if a.phase %} <span class="muted small">{{ a.phase }} {{ a.progress }}%</span>{% endif %}{% if a.error %}<div class="danger-text small">{{ a.error }}</div>{% endif %}</td>
+      <td data-label="Size" class="num">{{ a.compressed_size|filesizeformat }}</td>
+      <td data-label="SHA-256" class="id">{{ a.sha256|truncatechars:17 }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="empty">No archives.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  </form>
+  {% if page > 1 or more %}<nav class="pagination">{% if page > 1 %}<a href="?q={{ q|urlencode }}&state={{ state }}&page={{ page|add:-1 }}">Newer</a>{% endif %} <span class="muted">{{ total }} in all</span> {% if more %}<a href="?q={{ q|urlencode }}&state={{ state }}&page={{ page|add:1 }}">Older</a>{% endif %}</nav>{% endif %}
+</section>
+{% endblock %}

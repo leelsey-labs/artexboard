@@ -29,6 +29,17 @@ def may(request, name):
     return request.user.has_perm(perm(name))
 
 
+def tidy(value, limit=300):
+    """ARTEX's reply made safe to show: every string on one line, cut to limit, without control characters."""
+    if isinstance(value, str):
+        return line(value, limit)
+    if isinstance(value, dict):
+        return {str(k): tidy(v, limit) for k, v in value.items()}
+    if isinstance(value, list):
+        return [tidy(v, limit) for v in value]
+    return value
+
+
 def live(fetch):
     """(value, error): what ARTEX reports, or why it could not be read."""
     try:

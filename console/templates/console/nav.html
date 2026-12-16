@@ -2,4 +2,5 @@
 {# SPDX-License-Identifier: MIT #}
 <nav class="subnav" aria-label="Console">
   <a href="{% url 'console:index' %}"{% if section == 'index' %} aria-current="page"{% endif %}>Overview</a>
+  <a href="{% url 'console:tasks' %}"{% if section == 'tasks' %} aria-current="page"{% endif %}>Tasks</a>
 </nav>

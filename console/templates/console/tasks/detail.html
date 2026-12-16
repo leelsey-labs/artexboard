@@ -1,0 +1,88 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>{{ title }}</h1><p class="subtitle"><span class="id">Task #{{ task_id }}</span>{% if run %} · owned by <a href="{% url 'runs:detail' run.pk %}">run {{ run.key }}</a> ({{ run.engagement }}){% else %} · no board run owns it{% endif %}</p></div>
+  <div class="actions"><a class="btn light" href="{% url 'console:task_sessions' task_id %}">Sessions</a></div>
+</div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the task: {{ error }}</p>{% else %}
+<div class="grid">
+<section class="card">
+  <h2>Task</h2>
+  <table class="kv">
+    <tr><th scope="row">Status</th><td>{{ task.status }}{% if task.paused %} {{ "paused"|badge:"amber" }}{% endif %}{% if task.queued %} {{ "queued"|badge }}{% endif %}</td></tr>
+    <tr><th scope="row">Goal</th><td>{{ task.goal|default:task.description }}</td></tr>
+    <tr><th scope="row">Mode</th><td>{{ task.task_mode }}{% if task.coverage_profile %} ({{ task.coverage_profile }}){% endif %}</td></tr>
+    <tr><th scope="row">Time limit</th><td>{% if task.timeout_seconds %}{{ task.timeout_seconds }} s{% else %}none{% endif %}</td></tr>
+    <tr><th scope="row">Turbo</th><td>{% if task.turbo %}{{ "on: approvals are automatic"|badge:"red" }}{% else %}{{ "off"|badge:"green" }}{% endif %}</td></tr>
+    <tr><th scope="row">Target gate</th><td>{% if task.target_gate %}{{ "on"|badge:"green" }}{% else %}{{ "off: new hosts need no approval"|badge:"red" }}{% endif %}</td></tr>
+    <tr><th scope="row">Planner quiet mode</th><td>{{ task.plan_quiet_mode|yesno:"on,off" }}</td></tr>
+    <tr><th scope="row">Tokens</th><td class="num">{{ task.tokens.input_tokens|default:0 }} in, {{ task.tokens.output_tokens|default:0 }} out</td></tr>
+  </table>
+  {% if can_manage %}
+  <div class="actions wrap">
+    <form method="post" action="{% url 'console:task_do' task_id 'pause' %}" class="inline-form">{% csrf_token %}<button class="btn light small">Pause</button></form>
+    <form method="post" action="{% url 'console:task_do' task_id 'resume' %}" class="inline-form">{% csrf_token %}<button class="btn light small">Resume</button></form>
+    <form method="post" action="{% url 'console:task_do' task_id 'resume_planning' %}" class="inline-form">{% csrf_token %}<button class="btn light small">Resume planning</button></form>
+    <form method="post" action="{% url 'console:task_do' task_id 'pin' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="on" value="{{ task.pinned|yesno:'0,1' }}"><button class="btn light small">{{ task.pinned|yesno:"Unpin,Pin" }}</button></form>
+    <form method="post" action="{% url 'console:task_do' task_id 'quiet' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="on" value="{{ task.plan_quiet_mode|yesno:'0,1' }}"><button class="btn light small">Quiet mode {{ task.plan_quiet_mode|yesno:"off,on" }}</button></form>
+    {% if task.turbo %}<form method="post" action="{% url 'console:task_do' task_id 'turbo-off' %}" class="inline-form">{% csrf_token %}<button class="btn small">Turn turbo off</button></form>{% elif can_weaken %}<a class="btn danger small" href="{% url 'console:loosen' task_id 'turbo-on' %}">Turn turbo on…</a>{% endif %}
+    {% if not task.target_gate %}<form method="post" action="{% url 'console:task_do' task_id 'gate-on' %}" class="inline-form">{% csrf_token %}<button class="btn small">Turn the target gate on</button></form>{% elif can_weaken %}<a class="btn danger small" href="{% url 'console:loosen' task_id 'gate-off' %}">Turn the target gate off…</a>{% endif %}
+    {% if task.timeout_seconds and can_weaken %}<a class="btn danger small" href="{% url 'console:loosen' task_id 'timeout-off' %}">Remove the time limit…</a>{% endif %}
+    <form method="post" action="{% url 'console:task_do' task_id 'archive' %}" class="inline-form" data-confirm="Archive this task?">{% csrf_token %}<button class="btn light small">Archive</button></form>
+    {% if not run %}<a class="btn danger small" href="{% url 'console:task_delete' task_id %}">Delete…</a>{% endif %}
+  </div>
+  {% if not run %}<form method="post" action="{% url 'console:task_do' task_id 'rename' %}" class="inline-fields">{% csrf_token %}<label for="id_name">Name</label>{{ name_form.name }}<button class="btn light small">Rename</button></form>{% endif %}
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Goals</h2>
+  <ul class="items">{% for g in goals %}<li><span class="prose">{{ g.text }}</span> {{ g.state|badge }}{% if g.waiver_reason %}<div class="muted small">waived: {{ g.waiver_reason }}</div>{% endif %}
+    {% if can_manage %}<div class="actions">{% if g.state == "open" %}<a class="small" href="{% url 'console:goal_waive' task_id g.id %}">Waive</a>{% endif %}<form method="post" action="{% url 'console:task_do' task_id 'goal-delete' %}" class="inline-form" data-confirm="Delete this goal?">{% csrf_token %}<input type="hidden" name="id" value="{{ g.id }}"><button class="link small">Delete</button></form></div>{% endif %}</li>
+  {% empty %}<li class="muted">No goals.</li>{% endfor %}</ul>
+  {% if can_manage %}<form method="post" action="{% url 'console:task_do' task_id 'goal' %}" class="stack">{% csrf_token %}<label for="id_text">New goal</label>{{ goal_form.text }}<div class="actions"><button class="btn light small">Add goal</button></div></form>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Constraints</h2>
+  <ul class="items">{% for c in constraints %}<li>{{ c.kind|badge }} <span class="prose">{{ c.text }}</span>{% if can_manage %} <form method="post" action="{% url 'console:task_do' task_id 'constraint-delete' %}" class="inline-form" data-confirm="Delete this constraint?">{% csrf_token %}<input type="hidden" name="id" value="{{ c.id }}"><button class="link small">Delete</button></form>{% endif %}</li>
+  {% empty %}<li class="muted">No constraints.</li>{% endfor %}</ul>
+  {% if can_manage %}<form method="post" action="{% url 'console:task_do' task_id 'constraint' %}" class="stack">{% csrf_token %}<div class="inline-fields"><label for="id_kind">Kind</label>{{ constraint_form.kind }}</div><label for="id_text">Constraint</label>{{ constraint_form.text }}<div class="actions"><button class="btn light small">Add constraint</button></div></form>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Scope</h2>
+  <ul class="items">{% for s in scope %}<li>{{ s.kind }} <span class="id">{{ s.value }}</span>{% if s.reason %} <span class="muted small">{{ s.reason }}</span>{% endif %}{% if can_manage %} <form method="post" action="{% url 'console:task_do' task_id 'scope-delete' %}" class="inline-form" data-confirm="Remove this scope row?">{% csrf_token %}<input type="hidden" name="id" value="{{ s.id }}"><button class="link small">Remove</button></form>{% endif %}</li>
+  {% empty %}<li class="muted">Only the targets the task was created with.</li>{% endfor %}</ul>
+  {% if egress %}<p class="muted small">Sandbox egress: {% for e in egress %}{{ e.kind }} {{ e.value }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:scope_add' task_id %}">Add a scope row…</a>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Intercept rules</h2>
+  <ul class="items">{% for r in rules %}<li>{{ r.action|badge }} {{ r.kind }} <span class="id">{{ r.pattern }}</span>{% if not r.enabled %} {{ "off"|badge }}{% endif %}{% if r.note %} <span class="muted small">{{ r.note }}</span>{% endif %}{% if can_manage and not r.builtin %} <form method="post" action="{% url 'console:task_do' task_id 'rule-delete' %}" class="inline-form" data-confirm="Delete this rule?">{% csrf_token %}<input type="hidden" name="id" value="{{ r.id }}"><button class="link small">Delete</button></form>{% endif %}</li>
+  {% empty %}<li class="muted">No task rules.</li>{% endfor %}</ul>
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:rule_add' task_id %}">Add a rule…</a>{% endif %}
+</section>
+</div>
+
+<section class="card">
+  <h2>Intents</h2>
+  {% if can_manage %}<form method="post" action="{% url 'console:task_do' task_id 'rerun-blocked' %}" class="inline-form">{% csrf_token %}<button class="btn light small">Rerun blocked intents</button></form>{% endif %}
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr><th scope="col">Intent</th><th scope="col">State</th><th scope="col">Origin</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{% for i in intents %}<tr><td data-label="Intent"><a class="id" href="{% url 'console:task_sessions' task_id %}?intent={{ i.id }}">#{{ i.id }}</a> {{ i.type }}<div class="muted small">{{ i.payload|truncatechars:160 }}</div></td><td data-label="State">{{ i.state }}</td><td data-label="Origin">{{ i.origin }}</td>
+      <td data-label="Actions">{% if can_manage and not i.inherited %}
+        {% if i.state == "running" %}<form method="post" action="{% url 'console:task_do' task_id 'intent-pause' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="id" value="{{ i.id }}"><button class="link small">Pause</button></form>{% elif i.state == "paused" %}<form method="post" action="{% url 'console:task_do' task_id 'intent-resume' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="id" value="{{ i.id }}"><button class="link small">Resume</button></form>{% endif %}
+        {% if i.state in "blocked exhausted stopped" %}<form method="post" action="{% url 'console:task_do' task_id 'rerun' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="id" value="{{ i.id }}"><button class="link small">Rerun</button></form>{% endif %}
+        <a class="small" href="{% url 'console:intent_cancel' task_id i.id %}">Cancel…</a>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="4" class="empty">No intents.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

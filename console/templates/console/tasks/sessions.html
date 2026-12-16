@@ -1,0 +1,37 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui static %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>{{ name|default:title }}</h1><p class="subtitle"><a href="{% url 'console:task' task_id %}">Task #{{ task_id }}</a> · {% if intent %}intent #{{ intent }} · <a href="{% url 'console:task_sessions' task_id %}">all sessions</a>{% else %}every session{% endif %}</p></div>
+</div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the task: {{ error }}</p>{% endif %}
+<section class="card">
+  <h2>Transcript <span class="muted small" data-transcript-status aria-live="polite">Loading…</span></h2>
+  <div class="transcript" data-transcript="{{ feed }}" data-intent="{{ intent }}" tabindex="0" aria-label="Transcript"></div>
+</section>
+{% if chat_form %}
+<section class="card">
+  {% if intent %}
+  <h2>Message to the worker</h2>
+  <form method="post" action="{% url 'console:intent_message' task_id intent %}" class="stack">{% csrf_token %}
+    <input type="hidden" name="request_id" value="board-{% now 'U' %}-{{ intent }}">
+    <label for="msg">Message</label><textarea id="msg" name="message" rows="3" maxlength="4000" required></textarea>
+    <p class="muted small">Delivered when the worker is paused waiting for an operator answer.</p>
+    <div class="actions"><button class="btn">Send</button></div>
+  </form>
+  {% else %}
+  <h2>Main agent</h2>
+  <form method="post" action="{% url 'console:task_chat' task_id %}" class="stack">{% csrf_token %}
+    <label for="id_message">Message</label>{{ chat_form.message }}
+    <div class="actions"><button class="btn">Send</button></div>
+  </form>
+  <form method="post" action="{% url 'console:task_chat_stop' task_id %}" class="inline-form">{% csrf_token %}<button class="btn light small">Stop the main agent’s reply</button></form>
+  {% endif %}
+</section>
+{% endif %}
+<script src="{% static 'console/transcript.js' %}" defer></script>
+{% endblock %}

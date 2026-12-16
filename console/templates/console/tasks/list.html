@@ -1,0 +1,46 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Tasks</h1><p class="subtitle">Every ARTEX task. New ones start as runs, so the engagement is checked first.</p></div>
+  <div class="actions"><a class="btn light" href="{% url 'console:archives' %}">Archived</a><a class="btn light" href="{% url 'console:categories' %}">Categories</a><a class="btn" href="{% url 'runs:start' %}">Start a run</a></div>
+</div>
+{% include "console/nav.html" %}
+<form method="get" class="filters inline-fields">
+  <label for="f-q" class="sr-only">Search</label><input id="f-q" name="q" value="{{ q }}" placeholder="Name, id or description">
+  <label for="f-status" class="sr-only">Status</label><select id="f-status" name="status"><option value="">Any status</option>{% for s in statuses %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+  <label for="f-cat" class="sr-only">Category</label><select id="f-cat" name="category"><option value="">Any category</option>{% for c in categories %}<option value="{{ c.id }}"{% if c.id|stringformat:"s" == category %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+  <button class="btn light small">Filter</button>
+</form>
+{% if error %}<p class="form-errors" role="alert">Could not read the tasks: {{ error }}</p>{% endif %}
+<section class="card">
+  <form method="post" action="{% url 'console:task_bulk' %}">{% csrf_token %}
+  {% if can_manage %}
+  <div class="bulk-bar bulk-form" data-selection-bar="pk">
+    <span data-selection-label="pk">Select tasks to act on them.</span>
+    <button class="btn light small" name="action" value="pause">Pause</button>
+    <button class="btn light small" name="action" value="resume">Resume</button>
+    <button class="btn light small" name="action" value="resume_planning">Resume planning</button>
+    <button class="btn light small" name="action" value="archive" data-confirm="Archive the selected tasks ({count})? They leave the live database until restored.">Archive</button>
+    <label for="bulk-cat" class="sr-only">Category</label><select id="bulk-cat" name="category_id"><option value="">No category</option>{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+    <button class="btn light small" name="action" value="category">Set category</button>
+  </div>
+  {% endif %}
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr>{% if can_manage %}<th class="check" scope="col"><label class="check-hit"><input type="checkbox" data-select-all="pk" aria-label="Select all tasks"></label></th>{% endif %}<th scope="col">Task</th><th scope="col">Status</th><th scope="col">Goals</th><th scope="col">Findings</th><th scope="col">Guardrails</th><th scope="col">Created</th></tr></thead>
+    <tbody>{% for t in rows %}<tr data-href="{% url 'console:task' t.id %}">
+      {% if can_manage %}<td class="check"><label class="check-hit"><input type="checkbox" name="pk" value="{{ t.id }}" aria-label="Select task {{ t.id }}"></label></td>{% endif %}
+      <td data-label="Task">{% if t.pinned %}{{ "pinned"|badge }} {% endif %}<a href="{% url 'console:task' t.id %}">{{ t.name|default:t.description|truncatechars:80 }}</a><div class="muted small"><span class="id">#{{ t.id }}</span>{% if t.category_name %} · {{ t.category_name }}{% endif %}{% if t.run_pk %} · <a href="{% url 'runs:detail' t.run_pk %}">board run</a>{% endif %}</div></td>
+      <td data-label="Status">{{ t.status }}{% if t.paused %} {{ "paused"|badge:"amber" }}{% endif %}{% if t.queued %} {{ "queued"|badge }}{% endif %}<div class="muted small">{{ t.in_flight|default:0 }} worker{{ t.in_flight|pluralize }}</div></td>
+      <td data-label="Goals" class="num">{{ t.goals_met|default:0 }} / {{ t.goals_total|default:0 }}</td>
+      <td data-label="Findings" class="num">{{ t.findings.critical|default:0 }}C {{ t.findings.high|default:0 }}H {{ t.findings.medium|default:0 }}M {{ t.findings.low|default:0 }}L</td>
+      <td data-label="Guardrails">{% if t.turbo %}{{ "turbo on"|badge:"red" }} {% endif %}{% if not t.target_gate %}{{ "target gate off"|badge:"red" }}{% endif %}{% if not t.loose %}{{ "on"|badge:"green" }}{% endif %}</td>
+      <td data-label="Created">{{ t.created_at|truncatechars:20 }}</td>
+    </tr>{% empty %}<tr><td colspan="7" class="empty">No tasks match.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  </form>
+</section>
+{% endblock %}
