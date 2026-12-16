@@ -102,7 +102,8 @@ def _submit_task(w, run):
     detail = {'run_key': run.key, 'profile': run.profile.slug, 'profile_version': run.profile.version,
               'engagement': run.engagement, 'name': name}
     try:
-        task = w.log.do('task.create', '', detail, lambda: w.client.create_task(run.request))
+        task = w.log.do('task.create', '', detail, lambda: w.client.create_task(run.request),
+                        outcome=lambda t: {'run_key': run.key, 'task_id': t.get('id') if isinstance(t, dict) else ''})
     except _FAILURES as exc:
         if refused(exc):
             run.state, run.last_error = Run.State.SUBMIT_FAILED, str(exc)

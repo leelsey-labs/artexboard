@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Leelsey
 # SPDX-License-Identifier: MIT
 
+import json
 from unittest import mock
 
 from django.contrib.auth.models import Permission, User
@@ -44,6 +45,8 @@ class AdminTests(FakeArtexTestCase):
         self.assertRedirects(again, r['Location'], fetch_redirect_response=False)
         run = self.only_run()
         self.assertEqual(run.key, key)
+        created = [json.loads(l) for l in self.audit_text().splitlines() if '"task.create"' in l][-1]
+        self.assertEqual((created['phase'], created['detail']), ('ok', {'run_key': key, 'task_id': run.task_id}))
         self.assertEqual(run.state, Run.State.ACTIVE)
         self.assertEqual(run.started_by, 'ops')
         self.assertIn('"actor":"ops"', self.audit_text())

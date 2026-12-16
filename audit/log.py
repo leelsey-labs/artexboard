@@ -77,9 +77,9 @@ class Log:
         with _locked(self.path, False) as fd:
             _last_line(fd)
 
-    def do(self, action, target, detail, fn):
+    def do(self, action, target, detail, fn, outcome=None):
         """Record an attempt, run fn, then record the outcome. fn does not run if the attempt cannot be recorded:
-        an unaudited control action is refused."""
+        an unaudited control action is refused. outcome(result), if given, is the detail of the outcome entry."""
         self.write(action, target, 'attempt', detail=detail)
         try:
             result = fn()
@@ -90,7 +90,7 @@ class Log:
                 raise exc from log_exc
             raise
         try:
-            self.write(action, target, 'ok')
+            self.write(action, target, 'ok', detail=outcome(result) if outcome else None)
         except AuditError as exc:
             raise OutcomeNotLogged(f'{action} was carried out, but recording its outcome failed ({exc}); do not '
                                    'repeat it') from exc
