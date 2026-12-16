@@ -34,13 +34,19 @@ def _held(since, now):
     return max(int((now - since).total_seconds()), 0)
 
 
-def track(run, task, now, revived_from=''):
+def track(run, task, now, revived_from='', ended_at=None):
     """Move the run's clock on from what a sync sees of a live task. The clock starts when the task is first seen
-    running; a task paused before it ever ran reports "paused" too."""
+    running; a task paused before it ever ran reports "paused" too. ended_at is when a revived task was seen to
+    end."""
     if revived_from == 'timeout':
         # ARTEX starts a new budget when it revives a timed-out task.
         run.running_since = run.paused_since = run.limit_paused_at = None
         run.paused_seconds = 0
+    elif ended_at is not None and run.running_since is not None:
+        # Otherwise the budget carries on: the time it sat ended is not running time, and an earlier board pause
+        # does not cover this new life.
+        run.paused_seconds += _held(min(run.paused_since or ended_at, ended_at), now)
+        run.paused_since = run.limit_paused_at = None
     if run.running_since is None:
         if task.get('status') == 'running' and not task.get('queued'):
             run.running_since = now

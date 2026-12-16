@@ -11,7 +11,7 @@ import time
 from django.db import connections
 from django.utils import timezone
 
-from artex.client import ArtexError
+from artex.client import ArtexError, is_terminal
 from artex.connection import current
 from audit.log import AuditError
 from runs.models import Run
@@ -134,19 +134,34 @@ class Daemon:
         so a held call reaches the overview and the email within a tick."""
         runs = list(Run.objects.exclude(task_id='').filter(state__in=(Run.State.ACTIVE, Run.State.FINISHED))
                     .order_by('created_at'))
+        revived = self._revived()
+        runs += revived
         held = self._held() if runs else None
         for r in runs:
             changed = held is not None and count_pending(held, r.task_id) != r.live.get('pending_approvals', 0)
-            if not changed and not self._sync_due(r, now):
+            if r not in revived and not changed and not self._sync_due(r, now):
                 continue
             try:
-                res = sync(r.key, client=self.client)
+                res = sync(r.key, client=self.client, refresh=r in revived)
             except _FAILURES as exc:
                 metrics.sync_failed()
                 self._log(f'run {r.key}: sync: {exc}')
                 continue
             r.refresh_from_db()
             self._report(r, res)
+
+    def _revived(self):
+        """Ingested runs whose task ARTEX reports live again (a goal edit or rerun), so they are synced back to
+        active and the board's limit, questions and approvals cover them again."""
+        try:
+            live = {str(t.get('id')) for t in self.client.list_tasks()
+                    if isinstance(t, dict) and isinstance(t.get('status'), str) and not is_terminal(t)}
+        except _FAILURES:
+            return []
+        if not live:
+            return []
+        return list(Run.objects.filter(state__in=(Run.State.INGESTED, Run.State.REPORTED), task_id__in=live)
+                    .order_by('created_at'))
 
     def _held(self):
         try:

@@ -162,7 +162,18 @@ class LimitTests(FakeArtexTestCase):
                 self.sync_at(10, status=ended)
                 r = self.sync_at(20, refresh=True, status='running')
                 self.assertEqual(r.running_since, self.now + dt.timedelta(minutes=20) if restarts else self.now)
-                self.assertEqual(r.limit_paused_at is None, restarts)
+                # The ten minutes it sat ended are not running time, and the new life can be paused again.
+                self.assertEqual(r.paused_seconds, 0 if restarts else 600)
+                self.assertIsNone(r.limit_paused_at)
+
+    def test_daemon_syncs_a_revived_run(self):
+        self.active_run()
+        self.sync_at(0, status='running')
+        self.sync_at(10, status='done')
+        self.assertEqual(Run.objects.get(key=KEY).state, Run.State.INGESTED)
+        self.fake.set_task(status='running')
+        Daemon(actor=ACTOR, tick=1, sync_every=60, grace=60, out=io.StringIO()).once()
+        self.assertEqual(Run.objects.get(key=KEY).state, Run.State.ACTIVE)
 
     def test_board_pause_and_resume_move_the_clock(self):
         r = self.limited(ran=dt.timedelta(minutes=1))

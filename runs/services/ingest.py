@@ -129,8 +129,9 @@ def sync(ref, *, client=None, verifier=None, refresh=False, now=None):
         res.guards_ok = run.live['guards_ok']
         if not terminal and run.state in (Run.State.FINISHED, *_DONE):
             # ARTEX revived the task (a goal edit or rerun): it is live again.
+            ended_at = run.finished_at or stamp
             run.state, run.finished_at, run.ingested_at, run.end_reason = Run.State.ACTIVE, None, None, ''
-            track(run, task, stamp, revived_from=was)
+            track(run, task, stamp, revived_from=was, ended_at=ended_at)
         elif not terminal:
             track(run, task, stamp)
         elif terminal:
