@@ -6,7 +6,9 @@ import stat
 from datetime import UTC, datetime
 from unittest import mock
 
+from django.db import connection
 from django.test import SimpleTestCase
+from django.test.utils import CaptureQueriesContext
 
 from artex.client import OPERATOR_PREFIX
 from artex.fake import evidence_bytes
@@ -71,6 +73,18 @@ class SyncTests(FakeArtexTestCase):
         with mock.patch.object(ingest, 'fetch_evidence', alongside):
             sync(KEY, now=now)
         self.assertEqual(EvidencePackage.objects.count(), 1)
+
+    def test_an_unchanged_sync_does_not_query_per_finding(self):
+        def queries(n):
+            Finding.objects.all().delete()
+            self.fake.set_findings(*({'finding_id': str(100 + i), 'name': 'x', 'severity': 'low',
+                                      'evidence_version': 1} for i in range(n)))
+            sync(KEY, now=now)
+            with CaptureQueriesContext(connection) as ctx:
+                sync(KEY, now=now)
+            return len(ctx)
+
+        self.assertEqual(queries(1), queries(6))
 
     def test_equal_findings_hash_equally(self):
         a = {'finding_id': '1', 'name': 'x', 'severity': 'low'}

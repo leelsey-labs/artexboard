@@ -88,9 +88,12 @@ def sync(ref, *, client=None, verifier=None, refresh=False, now=None):
     except _FAILURES as exc:
         errs.append(str(exc))
         rows = []
+    known, latest = _stored(run) if rows else ({}, {})
     for row in rows:
+        existing = known.get(str(row.get('finding_id') or ''))
         try:
-            changed, created, fetched = _sync_finding(client, run, row, terminal, verifier, now)
+            changed, created, fetched = _sync_finding(client, run, row, terminal, verifier, now, existing,
+                                                      latest.get(existing.pk) if existing else None)
         except _FAILURES as exc:
             errs.append(f'finding {row.get("finding_id")}: {exc}')
             continue
@@ -205,15 +208,23 @@ def read_activity(client, task_id, since):
     return out, cursor
 
 
-def _sync_finding(client, run, row, final, verifier, now):
-    """Store one findings-table row and, when needed, its detail, retests and evidence. Returns (changed,
-    created, evidence fetched)."""
+def _stored(run):
+    """The run's stored findings by id, and each one's newest evidence package by finding pk: two queries for
+    the whole run instead of two per finding."""
+    known = {f.finding_id: f for f in Finding.objects.filter(run=run)}
+    latest = {}
+    for ev in EvidencePackage.objects.filter(finding__run=run).order_by('finding_id', '-fetched_at', '-id'):
+        latest.setdefault(ev.finding_id, ev)
+    return known, latest
+
+
+def _sync_finding(client, run, row, final, verifier, now, existing, ev):
+    """Store one findings-table row and, when needed, its detail, retests and evidence. existing and ev are the
+    stored finding and its newest evidence, if any. Returns (changed, created, evidence fetched)."""
     fid = str(row.get('finding_id') or '')
     row_hash = hash_finding(row)
-    existing = Finding.objects.filter(run=run, finding_id=fid).first()
     created = existing is None
     need_detail = created or existing.row_hash != row_hash or final
-    ev = existing.latest_evidence() if existing else None
     need_evidence = ev is None or ev.evidence_version != int(row.get('evidence_version') or 0)
     if verifier and not need_evidence and ev.verify == EvidencePackage.Verify.NOT_RUN:
         # An earlier verifier failure must not leave a package unverified for good.
