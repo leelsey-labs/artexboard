@@ -8,6 +8,7 @@ from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group
+from django.db import router, transaction
 
 from audit.log import AuditError, Log
 from config.admin import PlainTitle
@@ -57,6 +58,11 @@ class BoardUserAdmin(AuditedAdmin, PlainTitle, UserAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related('totp')
+
+    def user_change_password(self, request, id, form_url=''):
+        # Django saves the password before logging the change and outside a transaction.
+        with transaction.atomic(using=router.db_for_write(self.model)):
+            return super().user_change_password(request, id, form_url)
 
     @admin.display(description='Two-step')
     def two_step(self, obj):

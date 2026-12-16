@@ -3,6 +3,7 @@
 
 import io
 import re
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -12,7 +13,7 @@ from django.urls import reverse
 
 from accounts import flow
 from accounts.account import history
-from audit.log import Log
+from audit.log import AuditError, Log
 from accounts.models import ExternalIdentity, LoginFailure, RecoveryCode, TOTPDevice
 
 from .base import PASSWORD, AccountTestCase
@@ -143,6 +144,18 @@ class AdminAuditTests(AccountTestCase):
         group = Group.objects.get(name='operators')
         self.client.post(reverse('admin:auth_group_delete', args=[group.pk]), {'post': 'yes'})
         self.assertEqual(self.audit('admin.group.delete')[-1]['target'], 'operators')
+
+    def test_admin_password_change_is_audited_or_undone(self):
+        url = reverse('admin:auth_user_password_change', args=[self.user.pk])
+        new = 'another long passphrase 42'
+        with mock.patch.object(Log, 'write', side_effect=AuditError('disk full')), self.assertRaises(AuditError):
+            self.client.post(url, {'password1': new, 'password2': new, 'usable_password': 'true'})
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD), 'password changed without an audit record')
+        self.client.post(url, {'password1': new, 'password2': new, 'usable_password': 'true'})
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(new))
+        self.assertEqual(self.audit('admin.user.change')[-1]['target'], 'operator')
 
     def test_reset_two_step_action(self):
         self.enrol()
