@@ -25,10 +25,10 @@ def need(request, perm):
     need_any(request, f'runs.{perm}')
 
 
-def fail(request, exc):
+def fail(request, exc, prefix=''):
     # The action took effect; only its audit outcome is missing, so the operator must not repeat it.
     level = messages.WARNING if isinstance(exc, OutcomeNotLogged) else messages.ERROR
-    messages.add_message(request, level, line(str(exc), 512))
+    messages.add_message(request, level, line(f'{prefix}{exc}', 512))
 
 
 def pretty(value):

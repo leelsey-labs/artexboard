@@ -133,7 +133,7 @@ def bulk(request):
                 _refresh(request, r)
             done += 1
         except FAILURES as exc:
-            fail(request, f'{r.key}: {exc}')
+            fail(request, exc, f'{r.key}: ')
     if done:
         messages.success(request, f'{verb} {done} run{"s" if done != 1 else ""}.')
     return redirect(request.POST.get('back') if (request.POST.get('back') or '').startswith('/runs/')
@@ -323,7 +323,7 @@ def publish(request, pk):
     run = get_object_or_404(Run, pk=pk)
     form = PublishForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
-        from reports.publish import GateFailed, publish as publish_report
+        from reports.publish import GateFailed, ReportError, publish as publish_report
         d = form.cleaned_data
         try:
             baseline = Run.objects.get(key=d['baseline']) if d['baseline'] else None
@@ -334,7 +334,7 @@ def publish(request, pk):
             fail(request, f'no run with key {d["baseline"]!r}')
         except GateFailed as exc:
             fail(request, 'The quality gate stopped this final report: ' + '; '.join(exc.failures))
-        except FAILURES as exc:
+        except (ReportError, *FAILURES) as exc:
             fail(request, exc)
     return form_page(request, form, 'Publish a report', subject=f'Run {run.key}',
                      back=reverse('runs:detail', args=[run.pk]), submit='Publish report', facts=_facts(run),

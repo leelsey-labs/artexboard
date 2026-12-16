@@ -1,13 +1,17 @@
 # SPDX-FileCopyrightText: 2026 Leelsey
 # SPDX-License-Identifier: MIT
 
+from unittest import mock
+
+from django.contrib import messages
 from django.contrib.auth.models import Permission, User
 from django.urls import reverse
 
 from artex.fake import finding_dict
+from audit.log import OutcomeNotLogged
 from runs.models import CheckProfile, Finding
 from reports.publish import publish
-from runs.services import sync
+from runs.services import start_run, sync
 from scheduler.models import Schedule
 
 from .base import FakeArtexTestCase
@@ -105,6 +109,22 @@ class AppPageTests(FakeArtexTestCase):
         self.user('view_run')
         r = self.client.post(reverse('runs:bulk'), {'action': 'pause', 'pk': [run.pk]})
         self.assertEqual(r.status_code, 403)
+
+    def test_bulk_action_whose_outcome_is_unlogged_warns(self):
+        run = self.start()
+        with mock.patch('runs.services.pause', side_effect=OutcomeNotLogged('paused, outcome not logged')):
+            r = self.client.post(reverse('runs:bulk'), {'action': 'pause', 'pk': [run.pk]}, follow=True)
+        [m] = list(r.context['messages'])
+        self.assertEqual(m.level, messages.WARNING)
+        self.assertIn(run.key, m.message)
+
+    def test_publish_refused_by_the_report_is_shown(self):
+        run = self.start()
+        other = start_run('ops', self.profile, 'https://app.example.test', root_domain='example.test',
+                          engagement='other-2026')
+        r = self.client.post(reverse('runs:publish', args=[run.pk]), {'draft': 'on', 'baseline': other.key})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('belongs to another engagement', ' '.join(m.message for m in r.context['messages']))
 
     def test_profile_that_has_run_is_kept_and_versioned(self):
         self.start()
