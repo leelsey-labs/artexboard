@@ -57,6 +57,18 @@ class AppPageTests(FakeArtexTestCase):
         self.user()
         self.assertContains(self.client.get(reverse('runs:list')), 'You do not have access', status_code=403)
 
+    def test_a_scheduled_profile_needs_start_run_to_change(self):
+        spare = CheckProfile.objects.create(slug='spare', version=1, goal_template='Test {{ base_url }}',
+                                            timeout_seconds=600)
+        Schedule.objects.create(slug='weekly', profile=spare, cron='0 2 * * 1',
+                                base_url='https://app.example.test', engagement='acme-2026')
+        url = reverse('runs:profile_edit', args=[spare.pk])
+        u = self.user('change_checkprofile', 'view_checkprofile')
+        self.assertEqual(self.client.get(url).status_code, 403)
+        u.user_permissions.add(Permission.objects.get(codename='start_run'))
+        self.client.force_login(User.objects.get(pk=u.pk))
+        self.assertEqual(self.client.get(url).status_code, 200)
+
     def test_menu_follows_permissions(self):
         self.user('view_run')
         page = self.client.get(reverse('runs:list')).content.decode()

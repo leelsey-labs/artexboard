@@ -117,6 +117,8 @@ def edit(request, pk=None):
     """Add a profile, or change one that has not run."""
     p = get_object_or_404(CheckProfile, pk=pk) if pk else None
     need(request, 'change_checkprofile' if p else 'add_checkprofile')
+    if p is not None and p.schedules.exists():
+        need(request, 'start_run')  # a schedule starts what this profile says, as changing the schedule would
     if p is not None and p.runs.exists():
         messages.error(request, f'{p} has run, so it stays as it ran. Save a new version instead.')
         return redirect('runs:profile', p.pk)
