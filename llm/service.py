@@ -5,7 +5,7 @@
 straight through to ARTEX, which keeps it encrypted: it is never stored, logged or audited here, and the audit log
 records only whether one was replaced."""
 
-from artex.client import ArtexError
+from artex.client import APIError, ArtexError
 from core.text import line
 from runs.services import ServiceError, writer
 from runs.services.session import connect
@@ -29,14 +29,28 @@ def find(client, pid):
     raise ServiceError(f'ARTEX has no LLM profile {pid}')
 
 
+def _scrub(text, secret):
+    """text without the secret, nor the start of it where ARTEX's message was cut short."""
+    text = text.replace(secret, '[key]')
+    body = text.removesuffix('…')
+    for n in range(len(secret) - 1, 3, -1):
+        if body.endswith(secret[:n]):
+            return body[:-n] + '[key]…'
+    return text
+
+
 def _without(secret, fn):
     """fn, with any error that quotes the secret re-raised without it."""
     def call():
         try:
             return fn()
+        except APIError as exc:
+            if secret and _scrub(exc.message, secret) != exc.message:
+                raise APIError(exc.method, exc.path, exc.status, _scrub(exc.message, secret)) from None
+            raise
         except ArtexError as exc:
-            if secret and secret in str(exc):
-                raise ArtexError(str(exc).replace(secret, '[key]')) from None
+            if secret and _scrub(str(exc), secret) != str(exc):
+                raise ArtexError(_scrub(str(exc), secret)) from None
             raise
     return call
 

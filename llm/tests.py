@@ -7,6 +7,8 @@ from django.contrib.auth.models import Permission, User
 from django.urls import reverse
 
 from artex import contract
+from artex.client import APIError, MAX_ERROR_RUNES
+from llm.service import _without
 from runs.tests.base import FakeArtexTestCase
 
 KEY = 'sk-ant-test-0123456789abcdef'
@@ -111,6 +113,15 @@ class ChangeTests(LLMTestCase):
         self.client.post(self.url('change', pid), {**FORM, 'base_url': 'https://gateway.example.test/v1',
                                                     'api_key': 'sk-new-key-9999'})
         self.assertEqual(self.llm.stored(pid)['base_url'], 'https://gateway.example.test/v1')
+
+    def test_a_key_cut_by_the_error_limit_is_scrubbed(self):
+        pad = 'x' * (MAX_ERROR_RUNES - 6)
+        self.fake.overrides['POST /api/llm/profiles'] = lambda r: (400, {'error': f'{pad} {KEY}'})
+        with self.assertRaises(APIError) as caught:
+            _without(KEY, lambda: self.fake.client().save_llm_profile({}))()
+        self.assertEqual(caught.exception.status, 400)
+        self.assertTrue(caught.exception.message.endswith(f'{pad} [key]…'))
+        self.assertNotIn(KEY[:5], str(caught.exception))
 
     def test_an_error_quoting_the_key_is_scrubbed(self):
         self.fake.overrides['POST /api/llm/profiles'] = lambda r: (400, {'error': f'bad key {KEY} for gateway'})
