@@ -22,7 +22,7 @@ from .common import FAILURES, OutcomeNotLogged, fail, need, pretty
 
 SECTIONS = (
     ('', '', ('slug', 'version', 'notes')),
-    ('ARTEX task', '', ('task_mode', 'coverage_profile', 'coverage_risk_classes', 'timeout_seconds',
+    ('ARTEX task', '', ('task_mode', 'coverage_profile', 'coverage_risk_classes', 'timeout_seconds', 'token_budget',
                         'plan_quiet_mode', 'turbo', 'target_gate')),
     ('LLM', 'Pinning keeps the check on the providers named here. Profile names are looked up in ARTEX when a run '
             'starts; see the LLM page.', ('llm_profiles',)),
@@ -88,7 +88,8 @@ def detail(request, pk):
 
 
 def _detail(p):
-    return {'slug': p.slug, 'version': p.version, 'timeout_seconds': p.timeout_seconds, 'turbo': p.turbo,
+    return {'slug': p.slug, 'version': p.version, 'timeout_seconds': p.timeout_seconds,
+            'token_budget': p.token_budget, 'turbo': p.turbo,
             'target_gate': p.target_gate, 'llm_profiles': p.llm_profiles}
 
 

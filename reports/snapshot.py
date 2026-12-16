@@ -274,6 +274,10 @@ def gate(run, findings, views):
         out.append('run was created without turbo=false and target_gate=true')
     if _synced(run.live) and not run.live.get('guards_ok'):
         out.append(f'at the last sync ARTEX reported a broken guardrail: {guard_text(run.live)}')
+    cov = (run.live or {}).get('coverage') or {}
+    if cov.get('enabled') and not cov.get('complete'):
+        out.append(f'coverage is not complete ({cov.get("state") or "unknown"}, {cov.get("gaps", 0)} gap(s)); test '
+                   'the open cells or waive them with a reason')
     current = {f.finding_id: f for f in findings}
     for v in views:
         f = current[v['id']]

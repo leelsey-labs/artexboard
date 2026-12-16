@@ -31,6 +31,8 @@ class CheckProfile(models.Model):
     turbo = models.BooleanField(default=False, help_text='Must stay off: ARTEX auto-approves with turbo on.')
     target_gate = models.BooleanField(default=True, help_text='Must stay on: new hosts wait for operator approval.')
     timeout_seconds = models.PositiveIntegerField(help_text='Required: 0 means no time limit in ARTEX.')
+    token_budget = models.PositiveBigIntegerField(
+        default=0, help_text='Input and output tokens a run may use before the board pauses it; 0 for no budget.')
     plan_quiet_mode = models.BooleanField(null=True, blank=True)
     intercept_rules = models.JSONField(
         default=list, blank=True,
@@ -112,6 +114,9 @@ class Run(models.Model):
     paused_since = models.DateTimeField(null=True, blank=True, help_text='When the board saw the current pause begin.')
     limit_paused_at = models.DateTimeField(null=True, blank=True,
                                            help_text='When the board paused the task for running past its time limit.')
+    extra_tokens = models.PositiveBigIntegerField(default=0, help_text='Tokens added to the budget through the board.')
+    budget_paused_at = models.DateTimeField(null=True, blank=True,
+                                            help_text='When the board paused the task for using up its token budget.')
     window_paused_at = models.DateTimeField(null=True, blank=True,
                                             help_text="When the board paused the task as its engagement's window "
                                                       'ended or the engagement was closed.')

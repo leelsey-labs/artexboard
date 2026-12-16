@@ -17,6 +17,7 @@ from audit.log import AuditError
 from engagements import enforce as windows
 from runs.models import Run
 from runs.services import ServiceError, guard_text, needs_submit, start_run, submit, sync, writer
+from runs.services import budget
 from runs.services.ingest import count_pending
 from runs.services.limit import describe, enforce, limit_seconds, overdue
 from runs.services.session import connect
@@ -67,6 +68,7 @@ class Daemon:
         self._step('syncing', self._sync_runs, now)
         self._step('time limits', self._enforce_limits, w, now)
         self._step('engagement windows', self._enforce_windows, w, now)
+        self._step('token budgets', self._enforce_budgets, w, now)
         metrics.record_tick(w is not None, self.now(), self._gate_error)
         self._notify(now)
 
@@ -221,6 +223,23 @@ class Daemon:
                     self._log(f'run {r.key} task {r.task_id}: paused, {problem}')
             except _ITEM_FAILURES as exc:
                 self._log(f'run {r.key}: engagement window: {exc}')
+
+    def _enforce_budgets(self, w, now):
+        for r in Run.objects.filter(state=Run.State.ACTIVE, budget_paused_at=None, profile__token_budget__gt=0
+                                    ).select_related('profile'):
+            if not budget.over(r):
+                continue
+            if w is None:
+                if ('budget', r.pk) not in self._limit_warned:
+                    self._limit_warned.add(('budget', r.pk))
+                    self._log(f'run {r.key} task {r.task_id}: token budget used up, but writes are paused, so the '
+                              'board cannot pause it')
+                continue
+            try:
+                if budget.enforce(w, r, now):
+                    self._log(f'run {r.key} task {r.task_id}: paused, token budget of {budget.budget(r):,} used')
+            except _ITEM_FAILURES as exc:
+                self._log(f'run {r.key}: token budget: {exc}')
 
     def _notify(self, now):
         try:

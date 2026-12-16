@@ -17,6 +17,7 @@ from core.text import line
 
 from .models import Question, Run
 from .services.ingest import guard_text
+from .services import budget
 from .services.limit import describe, limit_seconds, overdue
 
 ACTIVE = (Run.State.SUBMITTING, Run.State.ACTIVE, Run.State.FINISHED)
@@ -148,6 +149,19 @@ def queue(runs, questions, now=None, daemon=None):
             red.append({'key': f'limit-{step}:{r.pk}', 'kind': kind, 'tone': 'red', 'url': _run_url(r),
                         'action': 'Open run', 'text': text,
                         'meta': f'{where}, task {r.task_id}', 'since': r.limit_paused_at})
+        if r.state == Run.State.ACTIVE and (r.budget_paused_at or budget.over(r)):
+            b, u = budget.budget(r), budget.used(r)
+            if r.budget_paused_at is None:
+                step, text = 'unpaused', ('The run has used its token budget and the board has not paused it: check '
+                                          'that the daemon runs and writes are allowed.')
+            elif r.paused_since is None:
+                step, text = 'resumed', 'The board paused the task at its token budget, and someone resumed it.'
+            else:
+                step, text = 'paused', 'The run used its token budget, so the board paused it. Stop it, or raise ' \
+                                       'the budget and resume it.'
+            red.append({'key': f'budget-{step}:{r.pk}', 'kind': 'Token budget used', 'tone': 'red',
+                        'url': _run_url(r), 'action': 'Open run', 'since': r.budget_paused_at,
+                        'text': f'{text} ({u:,} of {b:,} tokens.)', 'meta': f'{where}, task {r.task_id}'})
         if r.state == Run.State.ACTIVE and r.window_paused_at:
             resumed = r.paused_since is None
             red.append({'key': f'window-{"resumed" if resumed else "paused"}:{r.pk}', 'tone': 'red',

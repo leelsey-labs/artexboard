@@ -3,7 +3,7 @@
 
 from django.urls import path
 
-from .views import approvals, finding_actions, profiles, records, run
+from .views import approvals, finding_actions, profiles, records, run, task_extras
 
 app_name = 'runs'
 
@@ -16,6 +16,11 @@ urlpatterns = [
     path('runs/<int:pk>/stop/', run.stop, name='stop'),
     path('runs/<int:pk>/publish/', run.publish, name='publish'),
     path('runs/<int:pk>/do/<str:action>/', run.action, name='action'),
+    path('runs/<int:pk>/credentials/', task_extras.credentials, name='credentials'),
+    path('runs/<int:pk>/credentials/<int:cid>/delete/', task_extras.delete_credential, name='credential_delete'),
+    path('runs/<int:pk>/coverage/', task_extras.coverage, name='coverage'),
+    path('runs/<int:pk>/coverage/waive/', task_extras.waive, name='coverage_waive'),
+    path('runs/<int:pk>/budget/', task_extras.add_budget, name='budget'),
     path('approvals/', approvals.approvals, name='approvals'),
     path('questions/', records.question_list, name='questions'),
     path('questions/<int:pk>/answer/', records.answer, name='answer'),

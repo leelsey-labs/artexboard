@@ -81,6 +81,10 @@ def sync(ref, *, client=None, verifier=None, refresh=False, now=None):
         usage, usage_error = usage_rows(client.llm_usage(run.task_id)), ''
     except _FAILURES as exc:
         usage, usage_error = (run.live or {}).get('llm_usage') or [], line(str(exc), 300)
+    try:
+        cov, cov_error = coverage_summary(client.call('GET', ['tasks', run.task_id, 'coverage'])), ''
+    except _FAILURES as exc:
+        cov, cov_error = (run.live or {}).get('coverage') or {}, line(str(exc), 300)
 
     errs = []
     try:
@@ -128,7 +132,7 @@ def sync(ref, *, client=None, verifier=None, refresh=False, now=None):
         run.activity_cursor = max(run.activity_cursor, cursor)
         run.goals = goals
         run.live = live_view(task, open_questions(questions), count_pending(pending, run.task_id), stamp)
-        run.live.update(llm_usage=usage, llm_usage_error=usage_error)
+        run.live.update(llm_usage=usage, llm_usage_error=usage_error, coverage=cov, coverage_error=cov_error)
         res.guards_ok = run.live['guards_ok']
         if not terminal and run.state in (Run.State.FINISHED, *_DONE):
             # ARTEX revived the task (a goal edit or rerun): it is live again.
@@ -353,6 +357,17 @@ def live_view(task, open_count, pending, now):
         state = 'running'
     view['state'] = state
     return view
+
+
+def coverage_summary(cov):
+    from console.services.task import summary
+    return summary(cov)
+
+
+def tokens_used(live):
+    """Input and output tokens of every model the run used, as the last sync saw them."""
+    return sum(u.get('input_tokens', 0) + u.get('output_tokens', 0) for u in (live or {}).get('llm_usage') or []
+               if isinstance(u, dict))
 
 
 def usage_rows(rows):

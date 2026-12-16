@@ -1,0 +1,36 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>{{ title }}</h1><p class="subtitle"><a href="{% url 'runs:detail' run.pk %}">Run {{ run.key }}</a> · read live from ARTEX</p></div></div>
+{% if error %}<p class="form-errors" role="alert">Could not read coverage from ARTEX: {{ error }}</p>
+{% elif not summary.enabled %}<section class="card"><p class="muted">This task does not track coverage. Use a check profile in coverage mode to have ARTEX count what it tested.</p></section>
+{% else %}
+<section class="card">
+  <p class="status-line"><span><strong class="num">{% if summary.pct is not None %}{{ summary.pct }} %{% else %}–{% endif %}</strong> tested ({{ summary.tested }} of {{ summary.denominator }})</span>
+    <span>{% if summary.complete %}{{ "complete"|badge:"green" }}{% else %}{{ summary.state|default:"incomplete"|badge:"amber" }}{% endif %}</span>
+    <span><span class="num">{{ summary.gaps }}</span> gap{{ summary.gaps|pluralize }}</span></p>
+  {% if summary.caveat %}<p class="muted">{{ summary.caveat }}</p>{% endif %}
+  {% if by_type %}<table class="kv">{% for t in by_type %}<tr><th scope="row">{{ t.type }}</th><td class="num">{{ t.tested }} of {{ t.total }}</td></tr>{% endfor %}</table>{% endif %}
+  {% if counts %}<p class="muted small">Frontier: {% for k, v in counts.items %}{{ k }} {{ v }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+</section>
+<section class="card">
+  <h2>Untested cells</h2>
+  <form method="post" action="{% url 'runs:coverage_waive' run.pk %}">{% csrf_token %}
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr>{% if form %}<th class="check" scope="col"><label class="check-hit"><input type="checkbox" data-select-all="cell" aria-label="Select all cells"></label></th>{% endif %}<th scope="col">Surface</th><th scope="col">Risk area</th><th scope="col">Vector</th><th scope="col">State</th></tr></thead>
+    <tbody>{% for c in cells %}<tr>{% if form %}<td class="check"><label class="check-hit"><input type="checkbox" name="cell" value="{{ c.key }}" aria-label="Select {{ c.surface }}"></label></td>{% endif %}<td data-label="Surface" class="id">{{ c.surface }}</td><td data-label="Risk area">{{ c.risk_area }}</td><td data-label="Vector">{{ c.vector|default:"–" }}{% if c.actor %}<div class="muted small">as {{ c.actor }}</div>{% endif %}</td><td data-label="State">{{ c.state }}{% if c.device %} {{ "needs a device"|badge }}{% endif %}{% if c.waived %}<div class="muted small">waived: {{ c.waived }}</div>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="empty">Nothing left untested.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if form and cells %}
+  <div class="bulk-bar bulk-form" data-selection-bar="cell"><span data-selection-label="cell">Select cells to waive them.</span>
+    <label for="waive-reason" class="sr-only">Reason</label><input id="waive-reason" name="reason" required maxlength="500" placeholder="Why these are not tested">
+    <button class="btn danger small" data-confirm="Waive the selected cells? The task can then complete without testing them.">Waive</button></div>
+  {% endif %}
+  </form>
+</section>
+{% if gaps %}<section class="card"><h2>Gaps</h2><ul class="items">{% for g in gaps %}<li>{{ g.kind }} <span class="id">{{ g.surface }}</span> {{ g.risk_area }} {{ g.vector }}</li>{% endfor %}</ul></section>{% endif %}
+{% endif %}
+{% endblock %}

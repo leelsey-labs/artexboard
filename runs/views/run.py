@@ -20,7 +20,7 @@ from .. import services
 from ..forms import ExtendForm, PublishForm, StartRunForm, StopForm
 from ..models import Run
 from ..overview import question_text
-from ..services import limit
+from ..services import budget, limit
 from .approvals import rows as approval_rows
 from .common import FAILURES, SEVERITY_RANK, actor, fail, need, pos_int, pretty
 
@@ -194,6 +194,8 @@ def detail(request, pk):
         'guard_broken': bool(live.get('synced_at')) and not live.get('guards_ok', True),
         'guard_text': services.guard_text(live),
         'time_limit': _time_limit(run),
+        'budget': {'limit': f'{budget.budget(run):,}', 'used': f'{budget.used(run):,}'} if budget.budget(run) else {},
+        'coverage': live.get('coverage') or {},
         'approvals': pos_int(live.get('pending_approvals')) if held_error else 0,
         'can_decide': user.has_perm('runs.decide_approval'),
         'request_json': pretty(run.request), 'outcome_json': pretty(run.outcome),
