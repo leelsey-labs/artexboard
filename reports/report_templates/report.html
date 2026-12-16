@@ -20,7 +20,9 @@ th, td { border: 1px solid #ccc; padding: .3rem .7rem; text-align: right; }
 .meta li { list-style: none; }
 .meta { padding-left: 0; }
 footer { margin-top: 3rem; color: #555; font-size: 13px; }
-@media print { body { margin: 0; max-width: none; } h3 { break-before: auto; } pre { break-inside: avoid; } }
+.summary { border-left: 4px solid #1d1d1f; padding: .25rem 1rem; white-space: pre-wrap; }
+@page { size: A4; margin: 18mm 16mm; }
+@media print { body { margin: 0; max-width: none; font-size: 11pt; } h2 { break-after: avoid; } h3 { break-before: page; break-after: avoid; } h3:first-of-type { break-before: auto; } pre, table, li { break-inside: avoid; } }
 </style>
 </head>
 <body>
@@ -38,12 +40,27 @@ footer { margin-top: 3rem; color: #555; font-size: 13px; }
 <li><strong>Data snapshot:</strong> <code>{{ data_sha256 }}</code></li>
 </ul>
 
+<h2>Engagement</h2>
+<ul class="meta">
+<li><strong>Name:</strong> {{ engagement.name }}{% if engagement.client %} for {{ engagement.client }}{% endif %}</li>
+{% if engagement.window %}<li><strong>Testing window:</strong> {{ engagement.window }}</li>{% endif %}
+{% if engagement.authorised_by %}<li><strong>Authorised by:</strong> {{ engagement.authorised_by }}</li>{% endif %}
+{% if engagement.authorisation_sha256 %}<li><strong>Authorisation document SHA-256:</strong> <code>{{ engagement.authorisation_sha256 }}</code></li>{% endif %}
+</ul>
+{% if summary %}<h2>Executive summary</h2>
+<p class="summary">{{ summary }}</p>{% endif %}
+
 <h2>Summary</h2>
 <table>
 <tr><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Verified</th><th>Unverified</th></tr>
 <tr><td>{{ counts.critical }}</td><td>{{ counts.high }}</td><td>{{ counts.medium }}</td><td>{{ counts.low }}</td><td>{{ counts.verified }}</td><td>{{ counts.unverified }}</td></tr>
 </table>
 {% if counts.unverified %}<p>Findings marked <span class="unverified">unverified</span> were reported by the automated assessment but not independently confirmed.</p>{% endif %}
+
+{% if coverage.enabled %}<p>Coverage: {{ coverage.tested }} of {{ coverage.denominator }} test cells{% if coverage.pct %} ({{ coverage.pct }} %){% endif %}, {% if coverage.complete %}complete{% else %}<code>{{ coverage.state }}</code>{% endif %}.</p>{% endif %}
+{% if overdue %}<p>Past their fix date: {% for i in overdue %}{% if not forloop.first %}, {% endif %}<code>{{ i }}</code>{% endfor %}.</p>{% endif %}
+{% if traffic %}<p>Recorded traffic kept as evidence:</p>
+<ul>{% for t in traffic %}<li>HAR SHA-256 <code>{{ t.sha256 }}</code> ({{ t.entries }} requests{% if t.truncated %}, truncated{% endif %}), captured {{ t.captured }}</li>{% endfor %}</ul>{% endif %}
 
 <h2>Scope and method</h2>
 <p>The assessment was run by ARTEX under the check profile above, with automatic approval off and new hosts held for operator approval. Every approval was decided by a person and recorded in the board's audit log.{% if run.timeout_seconds %} The run was limited to {{ run.timeout_seconds }} seconds.{% endif %}</p>
@@ -67,6 +84,7 @@ footer { margin-top: 3rem; color: #555; font-size: 13px; }
 <li><strong>Verification:</strong> <code>{{ f.verification }}</code>{% if not f.verified %} <span class="unverified">(unverified)</span>{% endif %}; proof-of-exploit level {{ f.poe_level }}</li>
 <li><strong>Class:</strong> <code>{{ f.vulnclass }}</code>{% if f.cwe %}; {{ f.cwe|join:", " }}{% endif %}{% if f.owasp %}; {{ f.owasp|join:", " }}{% endif %} ({{ f.class_source }})</li>
 <li><strong>ARTEX finding:</strong> <code>{{ f.id }}</code>, revision {{ f.revision }}</li>
+{% if f.due %}<li><strong>Fix by:</strong> {{ f.due }}</li>{% endif %}
 {% if f.triage_note %}<li><strong>Reviewer note:</strong> {{ f.triage_note }}</li>{% endif %}
 </ul>
 <h4>Summary</h4>

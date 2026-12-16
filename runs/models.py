@@ -232,3 +232,20 @@ class EvidencePackage(models.Model):
 
     class Meta:
         ordering = ['finding', 'fetched_at', 'id']
+
+
+class TrafficCapture(models.Model):
+    """A HAR export of a run's recorded traffic, kept content-addressed under DATA_DIR/evidence/<sha256>.har. It
+    holds raw requests and responses, so reading it needs the view_raw permission and is audited."""
+
+    run = models.ForeignKey(Run, on_delete=models.CASCADE, related_name='traffic')
+    sha256 = models.CharField(max_length=64)
+    size = models.BigIntegerField()
+    entries = models.PositiveIntegerField(default=0)
+    matched = models.PositiveIntegerField(default=0)
+    truncated = models.CharField(max_length=200, blank=True, help_text='Why ARTEX cut the export short, if it did.')
+    captured_by = models.CharField(max_length=150)
+    captured_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ['run', '-captured_at', '-id']

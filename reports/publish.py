@@ -17,7 +17,8 @@ class GateFailed(ReportError):
         super().__init__('the quality gate failed: ' + '; '.join(self.failures))
 
 
-def publish(run, actor, *, draft=False, baseline=None, template=None, template_dir=None, now=None, data_dir=None):
+def publish(run, actor, *, draft=False, baseline=None, template=None, template_dir=None, now=None, data_dir=None,
+            summary=''):
     """Render and write a report for run as actor. Returns (report, snapshot); raises GateFailed for a final
     report whose gate does not pass."""
     if not actor:
@@ -26,7 +27,7 @@ def publish(run, actor, *, draft=False, baseline=None, template=None, template_d
         raise ReportError('a run cannot be its own baseline')
     if template is None:
         template = load_template(template_dir) if template_dir else default_template()
-    snap = build(run, baseline)
+    snap = build(run, baseline, summary)
     if snap.gate and not draft:
         raise GateFailed(snap.gate)
     snap.draft = draft

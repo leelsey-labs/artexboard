@@ -62,8 +62,9 @@ class Snapshot(dict):
         return self.data_sha256
 
 
-def build(run, baseline=None):
-    """Assemble the snapshot for a run, compared with an earlier run of the same engagement if given."""
+def build(run, baseline=None, summary=''):
+    """Assemble the snapshot for a run, compared with an earlier run of the same engagement if given. summary is
+    the executive summary its publisher wrote."""
     if baseline is not None and baseline.engagement != run.engagement:
         raise ReportError(f'baseline run {baseline.key} belongs to another engagement')
     findings = _load(run)
@@ -93,7 +94,42 @@ def build(run, baseline=None):
         s['gate_failures'] = gate_failures
     s['draft'] = False
     s['trust'] = TRUST
+    s['summary'] = clean(summary).strip()
+    s['engagement'] = _engagement(run.engagement)
+    s['coverage'] = _coverage(run)
+    s['traffic'] = [{'sha256': t.sha256, 'entries': t.entries, 'truncated': bool(t.truncated),
+                     'captured': _fmt(t.captured_at)} for t in run.traffic.all()]
+    s['overdue'] = [v['id'] for v in views if v['due'] and v['due'] < _today() and v['status'] not in _CLOSED]
     return s
+
+
+_CLOSED = ('fixed', 'resolved', 'risk_accepted', 'false_positive', 'duplicate', 'ignored')
+
+
+def _today():
+    from django.utils import timezone
+    return timezone.localdate().isoformat()
+
+
+def _engagement(slug):
+    """Who authorised the work and when; empty fields for a run whose engagement has no record."""
+    from engagements.models import Engagement
+    e = Engagement.objects.filter(slug=slug).first()
+    if e is None:
+        return {'name': slug, 'client': '', 'window': '', 'authorised_by': '', 'authorisation_sha256': ''}
+    window = f'{_fmt(e.starts_at)} to {_fmt(e.ends_at)}' if e.starts_at and e.ends_at else ''
+    return {'name': clean(e.name), 'client': clean(e.client), 'window': window,
+            'authorised_by': clean(e.authorised_by), 'authorisation_sha256': e.authorisation_sha256}
+
+
+def _coverage(run):
+    cov = (run.live or {}).get('coverage') or {}
+    if not cov.get('enabled'):
+        return {'enabled': False, 'pct': '', 'tested': 0, 'denominator': 0, 'complete': False, 'state': ''}
+    pct = cov.get('pct')
+    return {'enabled': True, 'pct': f'{pct:.1f}' if isinstance(pct, (int, float)) else '',
+            'tested': _int(cov.get('tested')), 'denominator': _int(cov.get('denominator')),
+            'complete': bool(cov.get('complete')), 'state': clean(cov.get('state'))}
 
 
 def _load(run):
@@ -184,6 +220,7 @@ def _view(f):
         'vulnclass': clean(d.get('vulnclass')),
         'severity': clean(d.get('severity')),
         'status': clean(d.get('status')),
+        'due': f.due_at.isoformat() if f.due_at else '',
         'verification': clean(d.get('verification_status')),
         'verified': d.get('verification_status') == 'verified',
         'poe_level': _int(d.get('poe_level')),

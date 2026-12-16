@@ -16,6 +16,17 @@
 {% if run.finished %}- **Finished:** {{ run.finished }} ({{ run.end_reason|code }})
 {% endif %}- **Data snapshot:** `{{ data_sha256 }}`
 
+## Engagement
+
+- **Name:** {{ engagement.name|code }}{% if engagement.client %} for {{ engagement.client|code }}{% endif %}
+{% if engagement.window %}- **Testing window:** {{ engagement.window }}
+{% endif %}{% if engagement.authorised_by %}- **Authorised by:** {{ engagement.authorised_by|code }}
+{% endif %}{% if engagement.authorisation_sha256 %}- **Authorisation document SHA-256:** `{{ engagement.authorisation_sha256 }}`
+{% endif %}{% if summary %}
+## Executive summary
+
+{{ summary|fenced }}
+{% endif %}
 ## Summary
 
 | Critical | High | Medium | Low | Verified | Unverified |
@@ -24,6 +35,13 @@
 
 {% if counts.unverified %}Findings marked **unverified** were reported by the automated assessment but not independently confirmed.
 
+{% endif %}{% if coverage.enabled %}Coverage: {{ coverage.tested }} of {{ coverage.denominator }} test cells{% if coverage.pct %} ({{ coverage.pct }} %){% endif %}, {% if coverage.complete %}complete{% else %}{{ coverage.state|code }}{% endif %}.
+
+{% endif %}{% if overdue %}Past their fix date: {% for i in overdue %}{% if not forloop.first %}, {% endif %}{{ i|code }}{% endfor %}.
+
+{% endif %}{% if traffic %}Recorded traffic kept as evidence:
+{% for t in traffic %}- HAR SHA-256 `{{ t.sha256 }}` ({{ t.entries }} requests{% if t.truncated %}, truncated{% endif %}), captured {{ t.captured }}
+{% endfor %}
 {% endif %}## Scope and method
 
 The assessment was run by ARTEX under the check profile above, with automatic approval off and new hosts held for operator approval. Every approval was decided by a person and recorded in the board's audit log.{% if run.timeout_seconds %} The run was limited to {{ run.timeout_seconds }} seconds.{% endif %}
@@ -55,7 +73,8 @@ Goals:
 - **Verification:** {{ f.verification|code }}{% if not f.verified %} (**unverified**){% endif %}; proof-of-exploit level {{ f.poe_level }}
 - **Class:** {{ f.vulnclass|code }}{% if f.cwe %}; {{ f.cwe|join:", " }}{% endif %}{% if f.owasp %}; {{ f.owasp|join:", " }}{% endif %} ({{ f.class_source }})
 - **ARTEX finding:** {{ f.id|code }}, revision {{ f.revision }}
-{% if f.triage_note %}- **Reviewer note:** {{ f.triage_note|code }}
+{% if f.due %}- **Fix by:** {{ f.due }}
+{% endif %}{% if f.triage_note %}- **Reviewer note:** {{ f.triage_note|code }}
 {% endif %}
 **Summary**
 

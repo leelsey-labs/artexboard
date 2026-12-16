@@ -160,6 +160,14 @@
   </section>
 
   <section class="card">
+    <h2>Recorded traffic</h2>
+    <p class="muted small">HAR exports of the task's requests and responses, kept as evidence and listed in reports. They hold raw cookies and tokens: taking and reading one is audited.</p>
+    <ul class="items">{% for t in traffic %}<li>{% if can_raw %}<a class="id" href="{% url 'runs:har_download' run.pk t.pk %}">{{ t.sha256|truncatechars:17 }}</a>{% else %}<span class="id">{{ t.sha256|truncatechars:17 }}</span>{% endif %} <span class="muted small"><span class="num">{{ t.entries }}</span> request{{ t.entries|pluralize }}, {{ t.size|filesizeformat }}, {{ t.captured_at|ago }} by {{ t.captured_by }}</span>{% if t.truncated %} {{ "cut short"|badge:"amber" }}{% endif %}</li>
+    {% empty %}<li class="muted">None kept.</li>{% endfor %}</ul>
+    {% if can_raw and run.task_id %}<form method="post" action="{% url 'runs:har_capture' run.pk %}" class="inline-form">{% csrf_token %}<button class="btn small">Keep traffic as HAR</button></form>{% endif %}
+  </section>
+
+  <section class="card">
     <h2>Raw records</h2>
     <details class="raw"><summary>Task request as sent</summary><pre class="text">{{ request_json }}</pre></details>
     {% if outcome_json %}<details class="raw"><summary>Outcome</summary><pre class="text">{{ outcome_json }}</pre></details>{% endif %}

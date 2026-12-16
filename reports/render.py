@@ -103,6 +103,33 @@ def load_template(directory):
     return ReportTemplate(meta['id'], meta['version'], _read(directory, 'report.md'), _read(directory, 'report.html'))
 
 
+def template_root():
+    return Path(settings.DATA_DIR) / 'report_templates'
+
+
+def available():
+    """[(choice, name)] of the default template and every valid one under DATA_DIR/report_templates/<id>/."""
+    out = [('', f'{DEFAULT_ID}@v{DEFAULT_VERSION} (built in)')]
+    root = template_root()
+    if root.is_dir():
+        for d in sorted(root.iterdir()):
+            if d.is_dir() and TEMPLATE_ID.match(d.name):
+                try:
+                    out.append((d.name, load_template(d).name))
+                except ReportError:
+                    continue
+    return out
+
+
+def chosen(choice):
+    """The template a publisher picked by its folder name; the default for an empty choice."""
+    if not choice:
+        return default_template()
+    if not TEMPLATE_ID.match(choice) or not (template_root() / choice).is_dir():
+        raise ReportError(f'no report template {choice!r}')
+    return load_template(template_root() / choice)
+
+
 def report_id(snapshot, template):
     """Names a report by its kind, template and data. Call it after snapshot.hash()."""
     kind = 'draft' if snapshot.draft else 'final'

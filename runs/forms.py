@@ -67,3 +67,12 @@ class DecideForm(forms.Form):
 class PublishForm(forms.Form):
     draft = forms.BooleanField(required=False, help_text='A draft skips the quality gate and is not audited.')
     baseline = forms.CharField(required=False, help_text='Run key of an earlier run of the same engagement.')
+    template = forms.ChoiceField(required=False, help_text='Templates live in the data folder under '
+                                                           'report_templates/<id>/.')
+    summary = forms.CharField(required=False, max_length=8000, widget=forms.Textarea(attrs={'rows': 6}),
+                              label='Executive summary', help_text='Shown at the top of the report, as plain text.')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from reports.render import available
+        self.fields['template'].choices = available()

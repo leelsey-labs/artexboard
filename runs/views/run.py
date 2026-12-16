@@ -196,6 +196,7 @@ def detail(request, pk):
         'time_limit': _time_limit(run),
         'budget': {'limit': f'{budget.budget(run):,}', 'used': f'{budget.used(run):,}'} if budget.budget(run) else {},
         'coverage': live.get('coverage') or {},
+        'traffic': list(run.traffic.all()[:10]), 'can_raw': user.has_perm('console.view_raw'),
         'approvals': pos_int(live.get('pending_approvals')) if held_error else 0,
         'can_decide': user.has_perm('runs.decide_approval'),
         'request_json': pretty(run.request), 'outcome_json': pretty(run.outcome),
@@ -332,7 +333,9 @@ def publish(request, pk):
         d = form.cleaned_data
         try:
             baseline = Run.objects.get(key=d['baseline']) if d['baseline'] else None
-            rep, _ = publish_report(run, actor(request), draft=d['draft'], baseline=baseline)
+            from reports.render import chosen
+            rep, _ = publish_report(run, actor(request), draft=d['draft'], baseline=baseline,
+                                    template=chosen(d['template']), summary=d['summary'])
             messages.success(request, f'Published {rep.kind} report {rep.report_id}.')
             return redirect('reports:detail', rep.pk)
         except Run.DoesNotExist:

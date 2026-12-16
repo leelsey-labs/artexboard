@@ -36,10 +36,10 @@ def evidence_dir():
     return d
 
 
-def evidence_path(sha256):
+def evidence_path(sha256, suffix='.zip'):
     if not isinstance(sha256, str) or not _SHA.match(sha256):
         raise ServiceError(f'invalid evidence hash {sha256!r}')
-    return evidence_dir() / f'{sha256}.zip'
+    return evidence_dir() / f'{sha256}{suffix}'
 
 
 class _HashingFile:
@@ -53,7 +53,7 @@ class _HashingFile:
         return len(b)
 
 
-def save_evidence(write):
+def save_evidence(write, suffix='.zip'):
     """Store what write(out) produces under its SHA-256, atomically and with mode 0600. Returns (sha256, size)."""
     d = evidence_dir()
     fd, tmp = tempfile.mkstemp(prefix='.incoming-', dir=d)
@@ -64,7 +64,7 @@ def save_evidence(write):
             f.flush()
             os.fsync(f.fileno())
         sha = out.h.hexdigest()
-        final = d / f'{sha}.zip'
+        final = d / f'{sha}{suffix}'
         if not final.exists():
             os.rename(tmp, final)
             _sync_dir(d)
