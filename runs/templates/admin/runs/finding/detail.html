@@ -1,0 +1,86 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "admin/change_form.html" %}
+{% load ui %}
+
+{% block object-tools %}{% endblock %}
+
+{% block content_title %}
+<div class="ab-head"><h1>{{ text.name|default:"Unnamed finding" }}</h1>{{ d.severity|severity }} {{ d.verification_status|verification }}{% if f.exclude %} {{ "excluded from reports"|badge:"quiet" }}{% endif %}</div>
+<p class="ab-sub">Finding {{ f.finding_id }} in run <a class="ab-id" href="{% url 'admin:runs_run_change' f.run.pk %}">{{ f.run.key }}</a> for {{ f.run.engagement }}</p>
+{% endblock %}
+
+{% block content %}
+<div id="content-main" class="ab-finding">
+{% if can_triage %}<div class="ab-actions"><a class="ab-btn is-primary" href="{% url 'admin:runs_finding_triage' f.pk %}">Triage</a></div>{% endif %}
+
+<div class="ab-cols">
+<div>
+  {% if text.summary %}<section class="ab-panel"><h2>Summary</h2><div class="ab-panel-body"><div class="ab-prose" style="white-space: pre-wrap">{{ text.summary }}</div></div></section>{% endif %}
+  {% if text.evidence %}<section class="ab-panel"><h2>Evidence as ARTEX wrote it</h2><div class="ab-panel-body"><pre class="ab-text">{{ text.evidence }}</pre></div></section>{% endif %}
+
+  <section class="ab-panel">
+    <h2>Bound traffic</h2>
+    <table>
+      <thead><tr><th scope="col">Role</th><th scope="col">Request</th><th scope="col">Status</th><th scope="col">Captured</th></tr></thead>
+      <tbody>
+      {% for b in bindings %}
+      <tr><td>{{ b.role }}</td><td><span class="ab-id">{{ b.method }}</span> <span style="overflow-wrap:anywhere">{{ b.url }}</span></td><td class="ab-num">{{ b.status }}</td><td>{{ b.at|ago }}</td></tr>
+      {% empty %}
+      <tr><td colspan="4" class="ab-quiet">No traffic is bound to this finding, so its evidence cannot be checked against recorded requests.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  {% if text.report %}<section class="ab-panel"><h2>Report text</h2><div class="ab-panel-body"><pre class="ab-text">{{ text.report }}</pre></div></section>{% endif %}
+  {% if text.confidence_rationale or text.counterevidence or text.verification_note %}
+  <section class="ab-panel"><h2>Verification notes</h2><div class="ab-panel-body ab-prose" style="white-space: pre-wrap">{% if text.verification_note %}{{ text.verification_note }}
+{% endif %}{% if text.confidence_rationale %}{{ text.confidence_rationale }}
+{% endif %}{% if text.counterevidence %}Counter-evidence: {{ text.counterevidence }}{% endif %}</div></section>
+  {% endif %}
+</div>
+
+<aside>
+  <section class="ab-panel">
+    <h2>Triage</h2>
+    <div class="ab-panel-body">
+    <dl class="ab-facts">
+      <dt>CVSS</dt><dd>{% if f.cvss_score is not None %}<span class="ab-num">{{ f.cvss_score }}</span> <span class="ab-id">{{ f.cvss_vector }}</span>{% else %}not scored{% endif %}</dd>
+      <dt>CWE</dt><dd>{{ f.cwe|join:", "|default:"–" }}</dd>
+      <dt>OWASP</dt><dd>{{ f.owasp|join:", "|default:"–" }}</dd>
+      <dt>ARTEX class</dt><dd>{{ d.vulnclass|default:"–" }}</dd>
+      {% if f.triaged_by %}<dt>Triaged</dt><dd>{{ f.triaged_by }}, {{ f.triaged_at|ago }}</dd>{% endif %}
+      {% if f.triage_note %}<dt>Note</dt><dd>{{ f.triage_note }}</dd>{% endif %}
+      <dt>First seen</dt><dd>{{ f.first_seen|ago }}</dd>
+      <dt>Changed</dt><dd>{{ f.last_changed|ago }}</dd>
+    </dl>
+    </div>
+  </section>
+
+  <section class="ab-panel">
+    <h2>Evidence packages</h2>
+    <table>
+      <tbody>
+      {% for e in packages %}
+      <tr><td>{{ e.verify|evidence }}<div class="ab-quiet">version {{ e.evidence_version }}, {{ e.size|filesizeformat }}, {{ e.fetched_at|ago }}</div><div class="ab-id" title="{{ e.sha256 }}">{{ e.sha256|slice:":16" }}…</div>{% if e.verify_note %}<div class="ab-quiet">{{ e.verify_note|truncatechars:300 }}</div>{% endif %}</td></tr>
+      {% empty %}
+      <tr><td>{{ ""|evidence }} <span class="ab-quiet">A final report needs a verified package.</span></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="ab-panel">
+    <h2>Revisions</h2>
+    <table>
+      <tbody>
+      {% for r in revisions %}<tr><td>Revision {{ r.rev }}</td><td>{{ r.captured_at|ago }}</td><td class="ab-id" title="{{ r.hash }}">{{ r.hash|slice:":12" }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% if retests_json %}<div class="ab-panel-body"><details class="ab-raw"><summary>Retests</summary><pre class="ab-text">{{ retests_json }}</pre></details></div>{% endif %}
+  </section>
+</aside>
+</div>
+</div>
+{% endblock %}

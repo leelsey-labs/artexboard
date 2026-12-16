@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: 2026 Leelsey
+# SPDX-License-Identifier: MIT
+
+"""The background loop: fire due schedule slots, finish interrupted scheduled submissions and sync active runs.
+Writes happen only while the ARTEX version gate passes; syncs are read-only and always run."""
+
+import datetime as dt
+import time
+
+from django.utils import timezone
+
+from artex.client import ArtexError
+from audit.log import AuditError
+from runs.models import Run
+from runs.services import ServiceError, needs_submit, start_run, submit, sync, writer
+from runs.services.session import connect
+
+from . import metrics
+from .models import Schedule
+from .schedule import due, run_key
+
+_TERMINAL = (Run.State.SUBMIT_FAILED, Run.State.INGESTED, Run.State.REPORTED)
+_FAILURES = (ArtexError, AuditError, ServiceError, OSError, ValueError)
+
+
+class Daemon:
+    def __init__(self, *, actor, tick, sync_every, grace, out=None, client=None, now=timezone.now):
+        if tick <= 0 or sync_every <= 0 or grace <= 0:
+            raise ValueError('daemon: tick, sync interval and grace must be positive')
+        self.actor, self.out, self.now = actor, out, now
+        self.tick, self.sync_every, self.grace = tick, dt.timedelta(seconds=sync_every), dt.timedelta(seconds=grace)
+        self.client = connect(client)
+        self._gate_was_ok = None
+
+    def run(self, stop=lambda: False):
+        while not stop():
+            self.once()
+            time.sleep(self.tick)
+
+    def once(self):
+        now = self.now()
+        w = self._gate()
+        if w is not None:
+            self._fire_schedules(w, now)
+            self._resume_scheduled(w, now)
+        self._sync_runs(now)
+        metrics.record_tick(w is not None, now)
+
+    def _gate(self):
+        try:
+            w, err = writer(self.actor, self.client), None
+        except _FAILURES as exc:
+            w, err = None, exc
+        ok = w is not None
+        if self._gate_was_ok != ok:
+            self._log('writes enabled: version gate passed' if ok else f'writes paused: {err}')
+            self._gate_was_ok = ok
+        return w
+
+    def _fire_schedules(self, w, now):
+        for s in Schedule.objects.filter(enabled=True).select_related('profile'):
+            try:
+                slot, fire = due(s, s.last_slot, now, self.grace)
+            except ValueError as exc:
+                self._log(f'schedule {s.slug}: {exc}')
+                continue
+            if slot is None or (s.last_slot and slot <= s.last_slot):
+                continue
+            key, stamp = run_key(s.slug, slot), slot.isoformat()
+            skip = ''
+            if not fire:
+                skip = 'slot is older than the grace period'
+            elif Run.objects.filter(schedule=s).exclude(key=key).exclude(state__in=_TERMINAL).exists():
+                skip = 'the previous run of this schedule has not ended'
+            if skip:
+                self._log(f'schedule {s.slug} slot {stamp} skipped: {skip}')
+            else:
+                try:
+                    start_run(self.actor, s.profile, s.base_url, s.hosts, s.root_domain, s.engagement,
+                              run_key=key, schedule=s, session=w)
+                    self._log(f'schedule {s.slug} slot {stamp}: run {key} submitted')
+                except _FAILURES as exc:
+                    self._log(f'schedule {s.slug} slot {stamp}: run {key}: {exc}')
+            s.last_slot = slot
+            if skip:
+                s.skipped += 1
+            else:
+                s.last_run = key
+            s.save(update_fields=['last_slot', 'last_run', 'skipped'])
+
+    def _resume_scheduled(self, w, now):
+        for r in Run.objects.exclude(schedule=None).filter(state__in=(Run.State.SUBMITTING, Run.State.ACTIVE)):
+            if now - r.updated_at < self.sync_every or not needs_submit(r):
+                continue
+            try:
+                submit(self.actor, r.key, session=w)
+            except _FAILURES as exc:
+                self._log(f'run {r.key}: resume: {exc}')
+
+    def _sync_runs(self, now):
+        runs = Run.objects.exclude(task_id='').filter(state__in=(Run.State.ACTIVE, Run.State.FINISHED))
+        for r in runs.order_by('created_at'):
+            synced = r.live.get('synced_at')
+            if synced:
+                try:
+                    if now - dt.datetime.fromisoformat(synced) < self.sync_every:
+                        continue
+                except (TypeError, ValueError):
+                    pass
+            try:
+                res = sync(r.key, client=self.client)
+            except _FAILURES as exc:
+                metrics.sync_failed()
+                self._log(f'run {r.key}: sync: {exc}')
+                continue
+            r.refresh_from_db()
+            self._report(r, res)
+
+    def _report(self, r, res):
+        live, parts = r.live, []
+        if res.new_findings:
+            parts.append(f'{res.new_findings} new finding(s)')
+        if res.new_questions or live.get('open_questions'):
+            parts.append(f'{live.get("open_questions", 0)} operator question(s) waiting')
+        if live.get('pending_approvals'):
+            parts.append(f'{live["pending_approvals"]} approval(s) pending')
+        if not live.get('guards_ok', True):
+            parts.append('WARNING: turbo or target gate changed in ARTEX')
+        if res.final:
+            parts.append(f'finished and fully ingested ({r.end_reason})')
+        if parts:
+            self._log(f'run {r.key} task {r.task_id}: {", ".join(parts)}')
+
+    def _log(self, msg):
+        if self.out is not None:
+            self.out.write(f'{self.now().astimezone(dt.UTC):%Y-%m-%dT%H:%M:%SZ} {msg}\n')
+            self.out.flush()

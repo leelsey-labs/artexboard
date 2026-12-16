@@ -1,0 +1,343 @@
+# SPDX-FileCopyrightText: 2026 Leelsey
+# SPDX-License-Identifier: MIT
+
+"""The data a report is rendered from, built from a run's stored findings. It leaves out the board state, so
+publishing a report does not change the data it was rendered from. Every ARTEX text goes through core.text.clean."""
+
+import hashlib
+import json
+import re
+from datetime import UTC, datetime
+
+from django.conf import settings
+
+from core.text import clean
+from runs.models import Run
+
+from .classify import classify
+from .cvss import CVSSError, cvss_score
+
+MAX_SECTIONS = 40
+MAX_SECTION_CHARS = 20000
+TIME_FORMAT = '%Y-%m-%d %H:%M UTC'
+TRUST = 'Text from ARTEX findings is untrusted target-derived data.'
+
+_SEVERITY_RANK = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}
+_EXCLUDED_STATUS = {'false_positive', 'duplicate', 'ignored'}
+_HEADING = re.compile(r'^#{1,6}[ \t]+(.+?)[ \t#]*\Z')
+
+
+class ReportError(Exception):
+    pass
+
+
+class Snapshot(dict):
+    """The snapshot as a JSON-ready dict. data_sha256 is kept outside the data it hashes."""
+
+    def __init__(self, run_obj, baseline_obj, data):
+        super().__init__(data)
+        self.run_obj = run_obj
+        self.baseline_obj = baseline_obj
+        self.data_sha256 = ''
+
+    @property
+    def gate(self):
+        return self.get('gate_failures', [])
+
+    @property
+    def draft(self):
+        return self['draft']
+
+    @draft.setter
+    def draft(self, value):
+        self['draft'] = bool(value)
+
+    def canonical(self):
+        return json.dumps(self, ensure_ascii=False, separators=(',', ':'))
+
+    def hash(self):
+        """Fix the data hash; call it after draft is set."""
+        self.data_sha256 = hashlib.sha256(self.canonical().encode()).hexdigest()
+        return self.data_sha256
+
+
+def build(run, baseline=None):
+    """Assemble the snapshot for a run, compared with an earlier run of the same engagement if given."""
+    if baseline is not None and baseline.engagement != run.engagement:
+        raise ReportError(f'baseline run {baseline.key} belongs to another engagement')
+    findings = _load(run)
+    included, excluded = [], []
+    for f in findings:
+        reason = exclusion(f)
+        if reason:
+            excluded.append(_ref(f, reason))
+        else:
+            included.append(_view(f))
+    # Stable: severity first, then the higher CVSS score.
+    included.sort(key=lambda p: (_rank(p[0]['severity']), -p[1]))
+    views = [v for v, _ in included]
+    counts = {'critical': 0, 'high': 0, 'medium': 0, 'low': 0, 'verified': 0, 'unverified': 0}
+    for v in views:
+        if v['severity'] in _SEVERITY_RANK:
+            counts[v['severity']] += 1
+        counts['verified' if v['verified'] else 'unverified'] += 1
+    s = Snapshot(run, baseline, {'run': _run_info(run), 'findings': views})
+    if excluded:
+        s['excluded'] = excluded
+    s['counts'] = counts
+    if baseline is not None:
+        s['changes'] = _compare(baseline.key, views, _load(baseline))
+    gate_failures = gate(run, findings, views)
+    if gate_failures:
+        s['gate_failures'] = gate_failures
+    s['draft'] = False
+    s['trust'] = TRUST
+    return s
+
+
+def _load(run):
+    findings = list(run.findings.all().prefetch_related('revisions', 'evidence'))
+    for f in findings:
+        f.rev_count = len(f.revisions.all())
+        ev = sorted(f.evidence.all(), key=lambda e: (e.fetched_at, e.id))
+        f.latest = ev[-1] if ev else None
+    return findings
+
+
+def _fmt(t):
+    return t.astimezone(UTC).strftime(TIME_FORMAT) if t else ''
+
+
+def _int(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _run_info(r):
+    info = {
+        'key': r.key,
+        'engagement': r.engagement,
+        'profile': f'{r.profile.slug} v{r.profile.version}',
+        'base_url': r.base_url,
+        'hosts': [str(h) for h in r.hosts or []],
+        'scope': [{'kind': str(s.get('kind', '')), 'value': str(s.get('value', '')), 'added': bool(s.get('added'))}
+                  for s in r.scope or []],
+        'task_id': r.task_id,
+        'artex_version': r.artex_version,
+        'end_reason': r.end_reason,
+        'started_by': r.started_by,
+        'started': _fmt(r.created_at),
+        'timeout_seconds': _int((r.request or {}).get('timeout_seconds')),
+    }
+    if r.finished_at:
+        info['finished'] = _fmt(r.finished_at)
+    wall = _int((r.outcome or {}).get('wall_seconds'))
+    if wall:
+        info['wall_seconds'] = wall
+    goals = []
+    for g in r.goals or []:
+        gv = {'state': clean(g.get('state')), 'text': clean(g.get('text'))}
+        if g.get('waiver_reason'):
+            gv['waiver_reason'] = clean(g['waiver_reason'])
+        goals.append(gv)
+    info['goals'] = goals
+    return info
+
+
+def exclusion(f):
+    d = f.data or {}
+    if f.exclude:
+        return 'excluded at triage'
+    if d.get('status') in _EXCLUDED_STATUS:
+        return 'ARTEX status ' + d['status']
+    if d.get('verification_status') == 'false_positive':
+        return 'verification false_positive'
+    return ''
+
+
+def _display_name(d):
+    name = d.get('name') or ''
+    return name if name.strip() else (d.get('vulnclass') or '')
+
+
+def _ref(f, reason=''):
+    d = f.data or {}
+    ref = {'id': f.finding_id, 'name': clean(_display_name(d)), 'severity': clean(d.get('severity')),
+           'fingerprint': f.fingerprint}
+    if reason:
+        ref['reason'] = clean(reason)
+    return ref
+
+
+def _view(f):
+    """One included finding and its CVSS score for ordering (-1 when not scored)."""
+    d = f.data or {}
+    v = {
+        'id': f.finding_id,
+        'name': clean(_display_name(d)),
+        'vulnclass': clean(d.get('vulnclass')),
+        'severity': clean(d.get('severity')),
+        'status': clean(d.get('status')),
+        'verification': clean(d.get('verification_status')),
+        'verified': d.get('verification_status') == 'verified',
+        'poe_level': _int(d.get('poe_level')),
+    }
+    score = -1.0
+    v['cvss_score'] = 'not scored'
+    if f.cvss_vector:
+        try:
+            score = cvss_score(f.cvss_vector)
+        except CVSSError as exc:
+            raise ReportError(f'finding {f.finding_id}: {exc}') from exc
+        v['cvss_vector'], v['cvss_score'] = f.cvss_vector, f'{score:.1f}'
+    cwe, owasp = classify(d.get('vulnclass'))
+    suggested = bool(cwe or owasp)
+    triaged = bool(f.cwe or f.owasp)
+    if f.cwe:
+        cwe = list(f.cwe)
+    if f.owasp:
+        owasp = list(f.owasp)
+    if cwe:
+        v['cwe'] = cwe
+    if owasp:
+        v['owasp'] = owasp
+    if triaged and not (f.cwe and f.owasp) and suggested:
+        v['class_source'] = 'triage+suggested'
+    elif triaged:
+        v['class_source'] = 'triage'
+    elif suggested:
+        v['class_source'] = 'suggested'
+    else:
+        v['class_source'] = 'none'
+    v['summary'] = clean(d.get('summary'))
+    v['sections'] = sections(clean(d.get('report')))
+    if f.latest is not None:
+        ev = f.latest
+        v['evidence'] = {'sha256': ev.sha256, 'size': ev.size, 'evidence_version': ev.evidence_version,
+                         'verify': ev.verify}
+        if ev.verify_note:
+            v['evidence']['verify_note'] = clean(ev.verify_note)
+    bindings = []
+    for b in d.get('traffic_bindings') or []:
+        snap = b.get('snapshot') or {}
+        bindings.append({'role': clean(b.get('role')), 'method': clean(snap.get('method')),
+                         'url': clean(snap.get('url')), 'status': _int(snap.get('status')),
+                         'snapshot_id': clean(b.get('snapshot_id'))})
+    if bindings:
+        v['bindings'] = bindings
+    retests = []
+    for r in f.retests or []:
+        rv = {'verdict': clean(r.get('verdict')), 'status': clean(r.get('status')), 'summary': clean(r.get('summary'))}
+        finished = _parse_time(r.get('finished_at'))
+        if finished:
+            rv['finished'] = _fmt(finished)
+        retests.append(rv)
+    if retests:
+        v['retests'] = retests
+    v['revision'] = f.rev_count
+    v['fingerprint'] = f.fingerprint
+    if f.triage_note:
+        v['triage_note'] = clean(f.triage_note)
+    return v, score
+
+
+def _parse_time(value):
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        t = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+def _synced(live):
+    at = (live or {}).get('synced_at')
+    return bool(at) and not str(at).startswith('0001-01-01')
+
+
+def gate(run, findings, views):
+    """Why the report cannot be final; empty when it can."""
+    out = []
+    if run.state not in (Run.State.INGESTED, Run.State.REPORTED):
+        out.append(f'run is {run.state}; the task must end and be fully ingested')
+    if run.last_error:
+        out.append('the last sync did not complete; sync the run again')
+    req = run.request or {}
+    if req.get('turbo') or not req.get('target_gate'):
+        out.append('run was created without turbo=false and target_gate=true')
+    if _synced(run.live) and not run.live.get('guards_ok'):
+        out.append('at the last sync the task ran with turbo on or the target gate off')
+    current = {f.finding_id: f for f in findings}
+    for v in views:
+        f = current[v['id']]
+        d, ev = f.data or {}, f.latest
+        if d.get('report_stale'):
+            out.append(f'finding {v["id"]}: ARTEX marks its report stale; wait for regeneration and sync')
+        elif ev is None:
+            out.append(f'finding {v["id"]}: no evidence package')
+        elif ev.evidence_version != _int(d.get('evidence_version')):
+            out.append(f'finding {v["id"]}: evidence package is older than evidence version '
+                       f'{_int(d.get("evidence_version"))}')
+        elif ev.verify == 'fail':
+            out.append(f'finding {v["id"]}: evidence package failed offline verification')
+        elif ev.verify == 'not-run' and settings.EVIDENCE_VERIFIER:
+            out.append(f'finding {v["id"]}: evidence package has not been verified offline yet; sync again')
+    return out
+
+
+def _compare(base_key, current, base):
+    changes = {'baseline': base_key, 'new': [], 'persisting': [], 'resolved': []}
+    prev = {f.fingerprint for f in base if not exclusion(f)}
+    seen = set()
+    for v in current:
+        ref = {'id': v['id'], 'name': v['name'], 'severity': v['severity'], 'fingerprint': v['fingerprint']}
+        changes['persisting' if v['fingerprint'] in prev else 'new'].append(ref)
+        seen.add(v['fingerprint'])
+    for f in base:
+        if not exclusion(f) and f.fingerprint not in seen:
+            changes['resolved'].append(_ref(f))
+            seen.add(f.fingerprint)
+    return changes
+
+
+def sections(md):
+    """Split ARTEX's report Markdown at its headings. Headings inside fenced code are not split on."""
+    out, body, fence = [], [], ''
+    cur = {'title': 'Details'}
+
+    def flush():
+        text = '\n'.join(body).strip()
+        if text or cur['title'] != 'Details':
+            out.append({'title': cur['title'], 'body': truncate(text, MAX_SECTION_CHARS)})
+        body.clear()
+
+    for line in (md or '').replace('\r\n', '\n').split('\n'):
+        trimmed = line.strip()
+        if fence:
+            if trimmed.startswith(fence):
+                fence = ''
+            body.append(line)
+            continue
+        if trimmed.startswith('```') or trimmed.startswith('~~~'):
+            fence = trimmed[:3]
+            body.append(line)
+            continue
+        m = _HEADING.match(trimmed)
+        if m and len(out) < MAX_SECTIONS:
+            flush()
+            cur = {'title': truncate(m.group(1), 200)}
+            continue
+        body.append(line)
+    flush()
+    return out
+
+
+def _rank(sev):
+    return _SEVERITY_RANK.get(sev, len(_SEVERITY_RANK))
+
+
+def truncate(s, limit):
+    return s if len(s) <= limit else s[:limit] + ' […truncated]'

@@ -1,0 +1,39 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "admin/base_site.html" %}
+{% load ui %}
+
+{% block breadcrumbs %}<ol class="breadcrumbs"><li><a href="{% url 'admin:index' %}">Home</a></li>
+<li><a href="{% url 'admin:runs_run_changelist' %}">Runs</a></li>
+<li aria-current="page">Approvals</li></ol>{% endblock %}
+
+{% block content %}
+<div id="content-main" class="ab-approvals">
+<p class="ab-note">Tool calls ARTEX is holding until a person decides. An agent wrote each input from what the target returned, so read it before allowing. Allowing sends a hash of the input shown here: if ARTEX’s copy has changed since, nothing is allowed.</p>
+{% if error %}<p class="errornote">Could not read approvals from ARTEX: {{ error }}</p>{% endif %}
+
+{% for p in pending %}
+<article class="ab-approval ab-strip{% if p.risk == 'high' or p.risk == 'critical' %} is-red{% endif %}">
+  <div class="ab-strip-kind">{{ p.tool|default:"unknown tool" }}<small>{{ p.agent }}</small></div>
+  <div class="ab-strip-body">
+    <p class="ab-strip-text">{{ p.risk|risk }}{% if p.score is not None %} <span class="ab-quiet">score <span class="ab-num">{{ p.score }}</span> of 100</span>{% endif %}{% for r in p.reasons %} {{ r|badge:"quiet" }}{% endfor %}</p>
+    <p class="ab-strip-meta">{% if p.run %}Run <a class="ab-id" href="{% url 'admin:runs_run_change' p.run.pk %}">{{ p.run.key }}</a> for {{ p.run.engagement }}, {% endif %}task {{ p.task_id }}, approval {{ p.id }}, held {{ p.created|ago }}</p>
+    <pre class="ab-text" aria-label="Tool input">{{ p.input }}</pre>
+    {% if not p.reviewable %}<p class="ab-audit-error">Too long to review here: shown in part, so it can only be denied.</p>{% endif %}
+    <p class="ab-strip-meta">Input SHA-256 <span class="ab-id">{{ p.sha }}</span></p>
+  </div>
+  <div class="ab-strip-act">
+  {% if can_decide %}
+    <form method="post" class="ab-decide">{% csrf_token %}
+      <input type="hidden" name="approval_id" value="{{ p.id }}"><input type="hidden" name="input_sha256" value="{{ p.sha }}">
+      {% if p.reviewable %}<button class="ab-btn is-allow" name="decision" value="allow">Allow</button>{% endif %}
+      <button class="ab-btn is-danger" name="decision" value="deny">Deny</button>
+    </form>
+  {% else %}<span class="ab-quiet">You can view, not decide.</span>{% endif %}
+  </div>
+</article>
+{% empty %}
+{% if not error %}<p class="ab-empty">No tool calls are waiting. ARTEX holds risky calls here while a task runs.</p>{% endif %}
+{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,2771 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ARTEX control subset for artexboard",
+    "version": "artex-64b5e5de",
+    "description": "Hand-derived from ARTEX source at commit 64b5e5de (v0.7.2+12). ARTEX ships no OpenAPI,\nno versioned API and no stability promise; this file covers only the endpoints\nartexboard uses. Field names, enums and limits were read from the cited Go files.\nRe-derive after every ARTEX upgrade and run contract tests against it.\n\nNotes that the schema cannot express:\n  - Auth is a 7-day HS256 JWT from /api/auth/login (single account \"ARTEX\", no refresh,\n    no API tokens, every route is full admin). 401 = re-login; 503 = session store\n    unavailable, retry without re-login.\n  - Errors are always {\"error\": \"...\"}.\n  - POST /api/tasks starts the task immediately; there is no scheduling and no\n    idempotency key.\n  - turbo defaults to ON when omitted (server/server.go createTask). Always send false.\n  - There is no stop action. To end a task: waive every open goal\n    (PATCH .../goals/{gid} state=abandoned), which revives the task so the planner\n    settles it as done; or archive / delete it.\n  - A user-paused task never times out; timeout_seconds=0 (default) means no limit.\n  - Archiving deletes the task's rows from PostgreSQL. Ingest first.\n",
+    "license": {
+      "name": "Derived description of an AGPL-3.0 program's interface (no code copied)"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8787",
+      "description": "ARTEX panel (keep on loopback / private network; never expose :8788)"
+    }
+  ],
+  "security": [
+    {
+      "bearer": [
+
+      ]
+    }
+  ],
+  "tags": [
+    {
+      "name": "auth"
+    },
+    {
+      "name": "tasks"
+    },
+    {
+      "name": "goals"
+    },
+    {
+      "name": "scope"
+    },
+    {
+      "name": "approvals"
+    },
+    {
+      "name": "findings"
+    },
+    {
+      "name": "activity"
+    },
+    {
+      "name": "reports"
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Liveness; with a valid token also version/build (server/server.go health)",
+        "security": [
+          {
+          },
+          {
+            "bearer": [
+
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "service": {
+                      "type": "string",
+                      "const": "artex"
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "Present only with a valid session. Gate writes on an allow-list of versions."
+                    },
+                    "build": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "latest_version": {
+                      "type": "string",
+                      "description": "Only when ARTEX_UPDATE_CHECK is enabled"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ready": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Readiness (PostgreSQL ping)",
+        "security": [
+          {
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ready": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ready": {
+                      "type": "boolean",
+                      "const": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Password login (server/auth.go login). Rate limit 10/min/IP, then escalating block.",
+        "security": [
+          {
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "const": "ARTEX"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session token (JWT, 7 days, claims iss=artex aud=artex-api sub jti pwd)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "token"
+                  ],
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Current session (server/principal.go me)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "username": {
+                      "type": "string"
+                    },
+                    "auth_method": {
+                      "type": "string",
+                      "enum": [
+                        "password",
+                        "legacy_token"
+                      ]
+                    },
+                    "issued_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "expires_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Revoke the current session",
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          }
+        }
+      }
+    },
+    "/api/tasks": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "List tasks (server/server.go listTasks)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Task"
+                      }
+                    },
+                    "active": {
+                      "type": "string",
+                      "description": "Active task id or \"\""
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Create AND START a task (server/server.go createTask)",
+        "description": "Validation (server/goal_gate.go): goal must be >= 80 BYTES and name a URL, domain,\nIPv4, localhost:port or absolute path, unless it contains the literal [targetless].\n503 when the sandbox runner is unavailable (ARTEX_SANDBOX=required).\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTaskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created and launched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TaskID"
+        }
+      ],
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Task detail (includes planning)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Edit flags (server/task_metadata.go)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "pinned": {
+                    "type": "boolean"
+                  },
+                  "plan_quiet_mode": {
+                    "type": "boolean"
+                  },
+                  "target_gate": {
+                    "type": "boolean"
+                  },
+                  "turbo": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Delete a task (server/server_mgmt.go pgDeleteTask)",
+        "description": "Default deletes the task, its graph and activity only. Findings (task_id SET NULL),\nassets, traffic, files and LLM records stay unless the matching flag is true.\n",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "delete_assets": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "delete_traffic": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "delete_files": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "delete_findings": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "delete_llm_records": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cleanup result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deleted": {
+                      "type": "string"
+                    },
+                    "assets_deleted": {
+                      "type": "integer"
+                    },
+                    "assets_detached": {
+                      "type": "integer"
+                    },
+                    "traffic_deleted": {
+                      "type": "integer"
+                    },
+                    "files_deleted": {
+                      "type": "boolean"
+                    },
+                    "findings_deleted": {
+                      "type": "integer"
+                    },
+                    "llm_records_deleted": {
+                      "type": "integer"
+                    },
+                    "cleanup_warning": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/control": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TaskID"
+        }
+      ],
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Pause / resume (server/task_control.go). No stop action exists.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "pause",
+                      "resume",
+                      "resume_planning"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "paused": {
+                      "type": "boolean"
+                    },
+                    "queued": {
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "$ref": "#/components/schemas/TaskStatus"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/tasks/control/batch": {
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Batch pause/resume (<=100 ids)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "task_ids",
+                  "action"
+                ],
+                "properties": {
+                  "task_ids": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "pause",
+                      "resume"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Per-task results"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/extend": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TaskID"
+        }
+      ],
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Extend the timeout",
+        "description": "409 when the task is terminal or has timeout_seconds=0 (unbounded tasks cannot be extended).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "seconds"
+                ],
+                "properties": {
+                  "seconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3600
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Extended (server/server.go extendTaskHandler)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "added_seconds": {
+                      "type": "integer"
+                    },
+                    "timeout_seconds": {
+                      "type": "integer"
+                    },
+                    "deadline_at": {
+                      "type": "integer",
+                      "description": "unix seconds"
+                    },
+                    "remaining_seconds": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/stats": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Live engine state of one task (server/server.go stats)",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK (other top-level keys omitted here)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "engine_mode": {
+                      "$ref": "#/components/schemas/EngineMode"
+                    },
+                    "active_task": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "goal": {
+                          "type": "string"
+                        },
+                        "running": {
+                          "type": "boolean"
+                        },
+                        "paused": {
+                          "type": "boolean"
+                        },
+                        "engine_mode": {
+                          "$ref": "#/components/schemas/EngineMode"
+                        },
+                        "in_flight": {
+                          "type": "integer"
+                        },
+                        "llm_in_flight": {
+                          "type": "integer"
+                        },
+                        "last_activity": {
+                          "type": "integer",
+                          "description": "unix seconds"
+                        },
+                        "stalled": {
+                          "type": "boolean",
+                          "description": "running, no LLM call, in_flight>0, idle >120s"
+                        },
+                        "goals_total": {
+                          "type": "integer"
+                        },
+                        "goals_met": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/outcome": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TaskID"
+        }
+      ],
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Outcome summary (db/task_outcome.go); has no end_reason",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "task_id": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "status": {
+                      "$ref": "#/components/schemas/TaskStatus"
+                    },
+                    "category_id": {
+                      "type": "integer"
+                    },
+                    "company_id": {
+                      "type": "integer"
+                    },
+                    "findings": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "retests": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "tokens": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "tool_calls": {
+                      "type": "integer"
+                    },
+                    "skill_misses": {
+                      "type": "integer"
+                    },
+                    "wall_seconds": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/goals": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TaskID"
+        }
+      ],
+      "get": {
+        "tags": [
+          "goals"
+        ],
+        "summary": "List goals (server/goals_api.go listGoals)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "goals": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Goal"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/goals/{gid}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TaskID"
+        },
+        {
+          "name": "gid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "patch": {
+        "tags": [
+          "goals"
+        ],
+        "summary": "Edit a goal, or waive it (the board's way to end a task)",
+        "description": "Waiver: {\"state\":\"abandoned\",\"reason\":\"...\"} on an OPEN goal; reason required,\n<=500 runes, no control characters, and text/vulnclass must be empty in the same\nrequest. The task is revived (admitted as resume) and the planner re-judges\ncompletion; when no open goal remains it settles as done (server/goals_api.go editGoal).\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "state",
+                      "reason"
+                    ],
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "const": "abandoned"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "text"
+                    ],
+                    "properties": {
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "vulnclass": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated goal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Goal"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/scope": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TaskID"
+        }
+      ],
+      "get": {
+        "tags": [
+          "scope"
+        ],
+        "summary": "Scope rows and egress grants",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "scope": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ScopeItem"
+                      }
+                    },
+                    "egress": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "scope"
+        ],
+        "summary": "Add an operator-approved scope row (sandbox egress opens only for these)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "properties": {
+                  "kind": {
+                    "$ref": "#/components/schemas/ScopeKind"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created row",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/intercept/pending": {
+      "get": {
+        "tags": [
+          "approvals"
+        ],
+        "summary": "Pending approvals, all tasks (server/intercept.go interceptListPending)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pending": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PendingApproval"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/intercept/task/{taskID}/pending-summary": {
+      "parameters": [
+        {
+          "name": "taskID",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "approvals"
+        ],
+        "summary": "Pending count per agent for one task",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent_name": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/intercept/pending/{pid}/decide": {
+      "parameters": [
+        {
+          "name": "pid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "approvals"
+        ],
+        "summary": "Relay a HUMAN decision. Never automate.",
+        "description": "Recorded as decided_by=human with audit.approver=ARTEX (single account) and the\nclient IP; keep the real approver in the board's own audit log.\n409 = already decided (another path, task cancelled, argv/judge timeout).\nTarget-gate requests are never auto-denied; they stay pending.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decision"
+                ],
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "allowed",
+                      "denied"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "sandbox_egress_note": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/intents/{iid}/messages": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TaskID"
+        },
+        {
+          "name": "iid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "approvals"
+        ],
+        "summary": "Answer an ask_operator question (server/intent_intervention.go)",
+        "description": "Task must not be paused/queued/terminal and the intent must be paused, else 409.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "message",
+                  "request_id"
+                ],
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "request_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Delivered"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/exploration/findings": {
+      "get": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "List findings (server/server.go findings)",
+        "description": "Shape varies: with ?task= -> bare array of graph-node findings (id = node id, up to\n200 per store, filters ignored). Without ?task= -> bare array (<=500), or a page\nobject when page/limit are given. Always use finding_id for detail/PATCH.\nNo updated_since filter: detect changes by hashing rows and evidence_version.\n",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Severity"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/FindingStatus"
+            }
+          },
+          {
+            "name": "report_state",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ReportState"
+            }
+          },
+          {
+            "name": "verification_status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/VerificationStatus"
+            }
+          },
+          {
+            "name": "vulnclass",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "\"severity\" sorts by severity; any other value sorts by time",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asset_scope",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "company",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Finding"
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Finding"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "page_size": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/exploration/findings/{fid}": {
+      "parameters": [
+        {
+          "name": "fid",
+          "in": "path",
+          "required": true,
+          "description": "finding_id (table id)",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Finding detail incl. report Markdown and traffic bindings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Triage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "$ref": "#/components/schemas/FindingStatus"
+                  },
+                  "report_state": {
+                    "$ref": "#/components/schemas/ReportState"
+                  },
+                  "severity": {
+                    "$ref": "#/components/schemas/Severity"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "vulnclass": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/exploration/findings/{fid}/retests": {
+      "parameters": [
+        {
+          "name": "fid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Retest history (server/finding_retests.go listFindingRetests)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "retests": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FindingRetest"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Start an LLM retest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "notes": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Started"
+          }
+        }
+      }
+    },
+    "/api/exploration/findings/export": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Export findings; md-zip carries evidence verifiable by artex-evidence-verify",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "filtered",
+                "all",
+                "selected"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "md-single",
+                "md-zip",
+                "csv",
+                "json"
+              ]
+            }
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "Comma-separated finding ids for scope=selected",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File download (application/zip, text/markdown, text/csv, application/json)"
+          }
+        }
+      }
+    },
+    "/api/report": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Task report (fixed English Markdown layout; report/report.go)",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Markdown",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/exploration/activity": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Activity page (cursor based)",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 300
+            }
+          },
+          {
+            "name": "intent",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Activity"
+                      }
+                    },
+                    "cursor": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/exploration/intents": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "Intents of a task, newest first (paged form)",
+        "description": "With before or page set, returns {items, has_more}; without both, a bare array (legacy).\nbefore=<id+1>&limit=1 returns the intent <id> itself when the task has it.\nInherited intents of source tasks are included with inherited=true.\n",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 300,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "has_more"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/IntentNode"
+                      }
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/exploration/activity/stream": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "SSE stream of one task's activity (Bearer header required; use a fetch-based reader)",
+        "description": "Frames: \": ok\", then \"id: <seq>\\ndata: <Activity JSON>\"; \": ping\" every 20 s.\nResume with Last-Event-ID (overrides since). Backlog replayed in batches of 500.\nDetect ask_operator: kind==\"user\" and summary starts with \"OPERATOR INPUT REQUESTED:\".\n",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "intent",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/event-stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "parameters": {
+      "TaskID": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "TaskStatus": {
+        "type": "string",
+        "enum": [
+          "created",
+          "queued",
+          "paused",
+          "running",
+          "done",
+          "failed",
+          "timeout"
+        ]
+      },
+      "EngineMode": {
+        "type": "string",
+        "enum": [
+          "exploring",
+          "paused",
+          "stalled",
+          "idle"
+        ]
+      },
+      "Severity": {
+        "type": "string",
+        "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "FindingStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "in_progress",
+          "confirmed",
+          "resolved",
+          "fixed",
+          "false_positive",
+          "ignored",
+          "duplicate",
+          "risk_accepted"
+        ]
+      },
+      "ReportState": {
+        "type": "string",
+        "enum": [
+          "none",
+          "submitted",
+          "accepted",
+          "rejected",
+          "duplicate"
+        ]
+      },
+      "VerificationStatus": {
+        "type": "string",
+        "enum": [
+          "verified",
+          "unverified",
+          "blocked",
+          "not_assessed",
+          "false_positive"
+        ]
+      },
+      "ScopeKind": {
+        "type": "string",
+        "enum": [
+          "company",
+          "root_domain",
+          "subdomain",
+          "ip",
+          "cidr",
+          "icp",
+          "keyword",
+          "app"
+        ]
+      },
+      "AssetRuleKind": {
+        "type": "string",
+        "enum": [
+          "exact_domain",
+          "domain_suffix",
+          "fuzzy_domain",
+          "exact_ip",
+          "fuzzy_ip",
+          "cidr",
+          "exact_url",
+          "fuzzy_url"
+        ]
+      },
+      "CreateTaskRequest": {
+        "type": "object",
+        "required": [
+          "goal"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional; empty becomes \"Unnamed task\""
+          },
+          "goal": {
+            "type": "string",
+            "description": ">=80 bytes and names the target, or contains [targetless]"
+          },
+          "llm_profile_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "llm_profile_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "llm_rotate": {
+            "type": "boolean"
+          },
+          "source_task_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "company_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 = no time limit (default). Always set one."
+          },
+          "plan_heartbeat_seconds": {
+            "type": "integer",
+            "description": "Floor 600"
+          },
+          "plan_quiet_mode": {
+            "type": "boolean",
+            "default": true
+          },
+          "target_gate": {
+            "type": "boolean",
+            "description": "Omitted = ON only for scoped tasks (company_ids or intercept_rules). Send true."
+          },
+          "turbo": {
+            "type": "boolean",
+            "description": "Omitted = ON (auto-approve). Send false."
+          },
+          "seed_first_intent": {
+            "type": "boolean",
+            "default": false
+          },
+          "coverage_enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "task_mode": {
+            "type": "string",
+            "enum": [
+              "goal",
+              "coverage"
+            ],
+            "default": "goal"
+          },
+          "coverage_profile": {
+            "type": "string",
+            "enum": [
+              "web_api",
+              "auth_access",
+              "recon_surface"
+            ]
+          },
+          "coverage_risk_classes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "intercept_rules": {
+            "type": "array",
+            "description": "Task-level ASSET rules (not argv rules; those are global /api/intercept/rules)",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "pattern"
+              ],
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "block",
+                    "allow"
+                  ],
+                  "default": "block"
+                },
+                "kind": {
+                  "$ref": "#/components/schemas/AssetRuleKind"
+                },
+                "pattern": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "domain",
+                "username"
+              ],
+              "properties": {
+                "domain": {
+                  "type": "string"
+                },
+                "username": {
+                  "type": "string"
+                },
+                "password": {
+                  "type": "string",
+                  "format": "password",
+                  "description": "\"\" = the agent registers the account"
+                },
+                "note": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "exploration_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "category_name": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_unix": {
+            "type": "integer"
+          },
+          "completed_at": {
+            "type": "string"
+          },
+          "completed_unix": {
+            "type": "integer"
+          },
+          "last_activity_unix": {
+            "type": "integer"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "queued": {
+            "type": "boolean"
+          },
+          "tokens": {
+            "type": "object",
+            "properties": {
+              "input_tokens": {
+                "type": "integer"
+              },
+              "output_tokens": {
+                "type": "integer"
+              },
+              "cache_read_tokens": {
+                "type": "integer"
+              },
+              "cache_write_tokens": {
+                "type": "integer"
+              }
+            }
+          },
+          "goals_total": {
+            "type": "integer"
+          },
+          "goals_met": {
+            "type": "integer"
+          },
+          "in_flight": {
+            "type": "integer"
+          },
+          "findings": {
+            "type": "object",
+            "properties": {
+              "critical": {
+                "type": "integer"
+              },
+              "high": {
+                "type": "integer"
+              },
+              "medium": {
+                "type": "integer"
+              },
+              "low": {
+                "type": "integer"
+              }
+            }
+          },
+          "llm_profile_id": {
+            "type": "integer"
+          },
+          "llm_profile_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "active_llm_profile_id": {
+            "type": "integer"
+          },
+          "llm_rotate": {
+            "type": "boolean"
+          },
+          "llm_failover_state": {
+            "type": "string"
+          },
+          "llm_failover_reason": {
+            "type": "string"
+          },
+          "source_task_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "archive_blocked_by_task_id": {
+            "type": "string"
+          },
+          "company_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "coverage_enabled": {
+            "type": "boolean"
+          },
+          "task_mode": {
+            "type": "string"
+          },
+          "coverage_profile": {
+            "type": "string"
+          },
+          "coverage_risk_classes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "plan_quiet_mode": {
+            "type": "boolean"
+          },
+          "target_gate": {
+            "type": "boolean"
+          },
+          "turbo": {
+            "type": "boolean"
+          },
+          "planning": {
+            "description": "Detail endpoint only",
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "waiting",
+                  "retrying",
+                  "stalled",
+                  "needs_attention"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "failures": {
+                "type": "integer"
+              },
+              "next_check_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "Goal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "vulnclass": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "met",
+              "abandoned"
+            ]
+          },
+          "origin": {
+            "type": "string"
+          },
+          "ts": {
+            "type": "string"
+          },
+          "waived_by_operator": {
+            "type": "boolean"
+          },
+          "waiver_reason": {
+            "type": "string"
+          },
+          "waived_by": {
+            "type": "string"
+          },
+          "waived_at": {
+            "type": "string"
+          }
+        }
+      },
+      "ScopeItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "task_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ScopeKind"
+          },
+          "company_id": {
+            "type": "integer"
+          },
+          "company_name": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "net": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "agent",
+              "manual"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "expanded": {
+            "type": "boolean"
+          },
+          "approved_by_operator": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PendingApproval": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rule_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "conversation_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "task_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_name": {
+            "type": "string"
+          },
+          "tool_name": {
+            "type": "string"
+          },
+          "tool_input": {
+            "description": "Raw JSON of the tool call; render escaped",
+            "never as HTML": null
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "allowed",
+              "denied",
+              "timeout"
+            ]
+          },
+          "decision_source": {
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string",
+            "description": "category: human|rule|model|system|turbo"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "risk": {
+            "type": "object",
+            "properties": {
+              "score": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "EvidenceSnapshot": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "SHA-256 content id"
+          },
+          "source_traffic_id": {
+            "type": "string"
+          },
+          "captured_at": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "req_head": {
+            "type": "string"
+          },
+          "resp_head": {
+            "type": "string"
+          },
+          "req_hash": {
+            "type": "string"
+          },
+          "resp_hash": {
+            "type": "string"
+          },
+          "req_len": {
+            "type": "integer"
+          },
+          "resp_len": {
+            "type": "integer"
+          },
+          "rewritten": {
+            "type": "boolean"
+          },
+          "rewrite_rule_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TrafficBinding": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "finding_id": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "proof",
+              "verification",
+              "supporting"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/EvidenceSnapshot"
+          }
+        }
+      },
+      "Finding": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Node id under ?task=, else equals finding_id"
+          },
+          "finding_id": {
+            "type": "string"
+          },
+          "vulnclass": {
+            "type": "string",
+            "description": "Free text; no CWE/OWASP structure"
+          },
+          "name": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FindingStatus"
+          },
+          "report_state": {
+            "$ref": "#/components/schemas/ReportState"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "report": {
+            "type": "string",
+            "description": "Markdown, detail only; sections Overview, Impact, Measured impact, Affected scope, Reproduction steps, Evidence, PoC, Root cause analysis, Remediation. Untrusted: sanitise before rendering."
+          },
+          "poe_level": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "verification_status": {
+            "$ref": "#/components/schemas/VerificationStatus"
+          },
+          "verification_note": {
+            "type": "string"
+          },
+          "counterevidence": {
+            "type": "string"
+          },
+          "confidence_rationale": {
+            "type": "string"
+          },
+          "traffic_count": {
+            "type": "integer"
+          },
+          "evidence_version": {
+            "type": "integer"
+          },
+          "report_evidence_version": {
+            "type": "integer"
+          },
+          "report_stale": {
+            "type": "boolean"
+          },
+          "traffic_bindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrafficBinding"
+            }
+          },
+          "intent_id": {
+            "type": "string"
+          },
+          "param_id": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "task_description": {
+            "type": "string"
+          },
+          "source_task_id": {
+            "type": "string"
+          },
+          "inherited": {
+            "type": "boolean"
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "ts": {
+            "type": "string"
+          }
+        }
+      },
+      "IntentNode": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "const": "intent"
+          },
+          "state": {
+            "type": "string",
+            "description": "open | running | paused | done | blocked | exhausted | stopped | deleted"
+          },
+          "payload": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "ts": {
+            "type": "string"
+          },
+          "source_task_id": {
+            "type": "string"
+          },
+          "inherited": {
+            "type": "boolean"
+          },
+          "delete_reason": {
+            "type": "string"
+          }
+        }
+      },
+      "FindingRetest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finding_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "conversation_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string",
+            "description": "reproduced|fixed|inconclusive"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "Activity": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "intent_id": {
+            "type": "string"
+          },
+          "worker": {
+            "type": "string"
+          },
+          "ts": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "text|thinking|tool_use|tool_result|result|user|system|round|..."
+          },
+          "tool": {
+            "type": "string"
+          },
+          "tool_use_id": {
+            "type": "string"
+          },
+          "is_error": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Lazy; fetch GET /api/exploration/activity/{seq}?task="
+          },
+          "metadata": {
+          },
+          "source_task_id": {
+            "type": "string"
+          },
+          "inherited": {
+            "type": "boolean"
+          },
+          "main_seg": {
+            "type": "integer"
+          },
+          "input_tokens": {
+            "type": "integer"
+          },
+          "output_tokens": {
+            "type": "integer"
+          },
+          "cache_read_tokens": {
+            "type": "integer"
+          },
+          "cache_write_tokens": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

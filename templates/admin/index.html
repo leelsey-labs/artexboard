@@ -1,0 +1,84 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "admin/index.html" %}
+{% load board ui %}
+
+{% block extrahead %}{{ block.super }}<meta http-equiv="refresh" content="60">{% endblock %}
+
+{% block content %}
+<div id="content-main">
+{% board_overview as ov %}
+{% if ov %}
+<div id="board-overview">
+<section class="ab-queue" aria-labelledby="queue-title">
+  <h2 id="queue-title">Waiting on you</h2>
+  {% for item in ov.queue %}
+  <div class="ab-strip{% if item.tone == 'red' %} is-red{% elif item.tone == 'quiet' %} is-quiet{% endif %}">
+    <div class="ab-strip-kind">{{ item.kind }}{% if item.sub or item.since %}<small>{% if item.sub %}{{ item.sub }}{% else %}{{ item.since|ago }}{% endif %}</small>{% endif %}</div>
+    <div class="ab-strip-body">
+      <p class="ab-strip-text">{{ item.text }}</p>
+      <p class="ab-strip-meta">{{ item.meta }}</p>
+    </div>
+    <div class="ab-strip-act"><a class="ab-btn{% if item.tone != 'quiet' %} is-primary{% endif %}" href="{{ item.url }}">{{ item.action }}</a></div>
+  </div>
+  {% empty %}
+  <p class="ab-empty">Nothing is waiting on you. New approvals and questions appear here after the next sync.</p>
+  {% endfor %}
+</section>
+
+<div class="ab-status" role="status">
+  <span>Daemon {% if ov.daemon.last_tick %}last ran {{ ov.daemon.last_tick|ago }}{% else %}has not run yet{% endif %}
+    {% if ov.daemon.stale %}{{ "not running"|badge:"red" }}{% endif %}</span>
+  <span>Writes to ARTEX {% if ov.daemon.gate_ok %}{{ "allowed"|badge:"green" }}{% else %}{{ "paused by the version gate"|badge:"red" }}{% endif %}</span>
+  <span>Sync errors since the daemon started: <span class="ab-num">{{ ov.daemon.sync_errors }}</span></span>
+  {% if ov.refused %}<span><a href="{% url 'admin:runs_run_changelist' %}?state__exact=submit_failed">{{ ov.refused }} run{{ ov.refused|pluralize }} refused by ARTEX</a></span>{% endif %}
+</div>
+
+<section class="ab-panel">
+  <h2>Runs in progress</h2>
+  <table>
+    <thead><tr><th scope="col">Run</th><th scope="col">Engagement</th><th scope="col">Target</th><th scope="col">State</th><th scope="col">ARTEX</th><th scope="col">Waiting</th><th scope="col">Synced</th></tr></thead>
+    <tbody>
+    {% for r in ov.runs %}
+    <tr>
+      <td><a class="ab-id" href="{% url 'admin:runs_run_change' r.run.pk %}">{{ r.run.key }}</a><div class="ab-quiet">{{ r.run.profile }}</div></td>
+      <td>{{ r.run.engagement }}</td>
+      <td>{{ r.host }}</td>
+      <td>{{ r.run.state|run_state }}</td>
+      <td>{{ r.live|task_status }}</td>
+      <td>{% if r.approvals %}{{ r.approvals }} approval{{ r.approvals|pluralize }}{% endif %}{% if r.approvals and r.questions %}, {% endif %}{% if r.questions %}{{ r.questions }} question{{ r.questions|pluralize }}{% endif %}{% if not r.approvals and not r.questions %}<span class="ab-quiet">nothing</span>{% endif %}</td>
+      <td>{{ r.live.synced_at|ago }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="7" class="ab-quiet">No runs in progress. <a href="{% url 'admin:runs_run_start' %}">Start a run</a> or wait for a schedule.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+</div>
+{% endif %}
+<div class="app-list">{% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}</div>
+</div>
+{% endblock %}
+
+{% block sidebar %}
+{% board_overview as ov %}
+{% if ov %}
+<div id="content-related">
+  <div class="module ab-audit">
+    <h2>Recent activity</h2>
+    {% if ov.audit_error %}<p class="errornote">{{ ov.audit_error }}</p>{% endif %}
+    <ul class="ab-audit-list">
+    {% for e in ov.audit %}
+      <li><span class="ab-audit-action">{{ e.action }}</span>{% if e.target %} <span class="ab-id">{{ e.target }}</span>{% endif %}
+        {% if e.phase == 'error' %}{{ "failed"|badge:"red" }}{% elif e.phase == 'attempt' %}{{ "outcome not recorded"|badge:"amber" }}{% endif %}
+        <div class="ab-quiet">{{ e.actor }}, {{ e.time|ago }}</div>
+        {% if e.error %}<div class="ab-audit-error">{{ e.error }}</div>{% endif %}</li>
+    {% empty %}
+      <li class="ab-quiet">No audited actions yet.</li>
+    {% endfor %}
+    </ul>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

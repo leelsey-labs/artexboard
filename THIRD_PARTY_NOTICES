@@ -1,0 +1,28 @@
+THIRD-PARTY NOTICES
+
+artexboard uses the following third-party software.
+
+--------------------------------------------------------------------------------
+Django 6.1.4
+License: BSD-3-Clause (includes portions of the Python standard library under PSF-2.0)
+Copyright (c) Django Software Foundation and individual contributors.
+https://www.djangoproject.com/
+
+--------------------------------------------------------------------------------
+asgiref 3.13.0
+License: BSD-3-Clause
+Copyright (c) Django Software Foundation and individual contributors.
+https://github.com/django/asgiref
+
+--------------------------------------------------------------------------------
+gunicorn 27.0.1 (web server)
+License: MIT
+Copyright (c) 2009-2026 Benoît Chesneau <benoitc@gunicorn.org>
+Copyright (c) 2009-2015 Paul J. Davis <paul.joseph.davis@gmail.com>
+https://gunicorn.org/
+
+--------------------------------------------------------------------------------
+sqlparse 0.6.1
+License: BSD-3-Clause
+Copyright (c) 2016, Andi Albrecht <albrecht.andi@gmail.com>
+https://github.com/andialbrecht/sqlparse

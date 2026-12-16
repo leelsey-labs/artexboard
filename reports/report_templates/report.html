@@ -1,0 +1,93 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Security assessment report: {{ run.engagement }}</title>
+<style>
+body { font: 15px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; }
+h1, h2, h3 { line-height: 1.25; }
+h3 { border-top: 1px solid #ddd; padding-top: 1rem; }
+code, pre { font: 13px/1.45 ui-monospace, Menlo, monospace; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f5f7; padding: .75rem; border-radius: 6px; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid #ccc; padding: .3rem .7rem; text-align: right; }
+.draft { border: 2px solid #b00020; padding: .5rem 1rem; color: #b00020; }
+.unverified { color: #8a5300; font-weight: 600; }
+.meta li { list-style: none; }
+.meta { padding-left: 0; }
+footer { margin-top: 3rem; color: #555; font-size: 13px; }
+@media print { body { margin: 0; max-width: none; } h3 { break-before: auto; } pre { break-inside: avoid; } }
+</style>
+</head>
+<body>
+{% if draft %}<div class="draft"><strong>DRAFT: not for release.</strong> The quality gate did not pass:<ul>{% for g in gate_failures %}<li>{{ g }}</li>{% endfor %}</ul></div>{% endif %}
+<h1>Security assessment report</h1>
+<ul class="meta">
+<li><strong>Engagement:</strong> <code>{{ run.engagement }}</code></li>
+<li><strong>Target:</strong> <code>{{ run.base_url }}</code></li>
+<li><strong>Hosts:</strong> {% for h in run.hosts %}{% if not forloop.first %}, {% endif %}<code>{{ h }}</code>{% endfor %}</li>
+<li><strong>Check profile:</strong> <code>{{ run.profile }}</code></li>
+<li><strong>Run:</strong> <code>{{ run.key }}</code>, ARTEX task <code>{{ run.task_id }}</code>, ARTEX <code>{{ run.artex_version }}</code></li>
+<li><strong>Started:</strong> {{ run.started }} by <code>{{ run.started_by }}</code></li>
+{% if run.finished %}<li><strong>Finished:</strong> {{ run.finished }} (<code>{{ run.end_reason }}</code>)</li>{% endif %}
+<li><strong>Data snapshot:</strong> <code>{{ data_sha256 }}</code></li>
+</ul>
+
+<h2>Summary</h2>
+<table>
+<tr><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Verified</th><th>Unverified</th></tr>
+<tr><td>{{ counts.critical }}</td><td>{{ counts.high }}</td><td>{{ counts.medium }}</td><td>{{ counts.low }}</td><td>{{ counts.verified }}</td><td>{{ counts.unverified }}</td></tr>
+</table>
+{% if counts.unverified %}<p>Findings marked <span class="unverified">unverified</span> were reported by the automated assessment but not independently confirmed.</p>{% endif %}
+
+<h2>Scope and method</h2>
+<p>The assessment was run by ARTEX under the check profile above, with automatic approval off and new hosts held for operator approval. Every approval was decided by a person and recorded in the board's audit log.{% if run.timeout_seconds %} The run was limited to {{ run.timeout_seconds }} seconds.{% endif %}</p>
+<p>Operator-approved scope:</p>
+<ul>{% for s in run.scope %}<li><code>{{ s.kind }}</code> <code>{{ s.value }}</code>{% if not s.added %} (not registered in ARTEX){% endif %}</li>{% empty %}<li>none beyond the target hosts</li>{% endfor %}</ul>
+<p>Goals:</p>
+<ul>{% for g in run.goals %}<li>[<code>{{ g.state }}</code>] {{ g.text }}{% if g.waiver_reason %} (waived: {{ g.waiver_reason }}){% endif %}</li>{% empty %}<li>none recorded</li>{% endfor %}</ul>
+
+{% if changes %}
+<h2>Changes since run <code>{{ changes.baseline }}</code></h2>
+<p>New: {{ changes.new|length }}</p><ul>{% for c in changes.new %}<li><code>{{ c.severity }}</code> {{ c.name }}</li>{% endfor %}</ul>
+<p>Persisting: {{ changes.persisting|length }}</p><ul>{% for c in changes.persisting %}<li><code>{{ c.severity }}</code> {{ c.name }}</li>{% endfor %}</ul>
+<p>Resolved: {{ changes.resolved|length }}</p><ul>{% for c in changes.resolved %}<li><code>{{ c.severity }}</code> {{ c.name }}</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Findings</h2>
+{% for f in findings %}
+<h3>{{ forloop.counter }}. {{ f.name }}</h3>
+<ul>
+<li><strong>Severity:</strong> <code>{{ f.severity }}</code>; <strong>CVSS v3.1:</strong> {{ f.cvss_score }}{% if f.cvss_vector %} (<code>{{ f.cvss_vector }}</code>){% endif %}</li>
+<li><strong>Verification:</strong> <code>{{ f.verification }}</code>{% if not f.verified %} <span class="unverified">(unverified)</span>{% endif %}; proof-of-exploit level {{ f.poe_level }}</li>
+<li><strong>Class:</strong> <code>{{ f.vulnclass }}</code>{% if f.cwe %}; {{ f.cwe|join:", " }}{% endif %}{% if f.owasp %}; {{ f.owasp|join:", " }}{% endif %} ({{ f.class_source }})</li>
+<li><strong>ARTEX finding:</strong> <code>{{ f.id }}</code>, revision {{ f.revision }}</li>
+{% if f.triage_note %}<li><strong>Reviewer note:</strong> {{ f.triage_note }}</li>{% endif %}
+</ul>
+<h4>Summary</h4>
+<pre>{{ f.summary }}</pre>
+{% for s in f.sections %}<h4>{{ s.title }}</h4>
+<pre>{{ s.body }}</pre>
+{% endfor %}
+<h4>Evidence</h4>
+<ul>
+{% if f.evidence %}<li>Package SHA-256 <code>{{ f.evidence.sha256 }}</code> ({{ f.evidence.size|human_bytes }}, evidence version {{ f.evidence.evidence_version }}); offline verification: {{ f.evidence.verify }}{% if f.evidence.verify_note %} ({{ f.evidence.verify_note }}){% endif %}</li>{% else %}<li>No evidence package.</li>{% endif %}
+{% for b in f.bindings %}<li><code>{{ b.role }}</code>: <code>{{ b.method }}</code> <code>{{ b.url }}</code> returned {{ b.status }} (snapshot <code>{{ b.snapshot_id }}</code>)</li>{% endfor %}
+</ul>
+{% if f.retests %}<h4>Retests</h4>
+<ul>{% for r in f.retests %}<li><code>{{ r.verdict }}</code> (<code>{{ r.status }}</code>{% if r.finished %}, {{ r.finished }}{% endif %}): {{ r.summary }}</li>{% endfor %}</ul>{% endif %}
+{% empty %}
+<p>No findings are included in this report.</p>
+{% endfor %}
+
+{% if excluded %}
+<h2>Excluded findings</h2>
+<ul>{% for e in excluded %}<li><code>{{ e.id }}</code> {{ e.name }}: {{ e.reason }}</li>{% endfor %}</ul>
+{% endif %}
+<footer>{{ trust }}</footer>
+</body>
+</html>

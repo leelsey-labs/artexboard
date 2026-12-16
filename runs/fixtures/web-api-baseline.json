@@ -1,0 +1,26 @@
+[
+  {
+    "model": "runs.checkprofile",
+    "fields": {
+      "slug": "web-api-baseline",
+      "version": 1,
+      "task_mode": "coverage",
+      "coverage_profile": "web_api",
+      "coverage_risk_classes": [],
+      "turbo": false,
+      "target_gate": true,
+      "timeout_seconds": 14400,
+      "plan_quiet_mode": true,
+      "intercept_rules": [
+        {"kind": "domain_suffix", "action": "block", "pattern": "payments.{{ root_domain }}", "note": "out of rules of engagement"}
+      ],
+      "scope": [
+        {"kind": "root_domain", "value": "{{ root_domain }}"}
+      ],
+      "description_template": "",
+      "goal_template": "Assess {{ base_url }} (in-scope hosts: {{ hosts|join:\", \" }}) for OWASP API Top 10 issues.\nSuccess = every web_api coverage cell is tested and each finding is bound to captured traffic.\nDo not perform destructive writes; stop at the first proven authentication bypass.",
+      "notes": "Example profile. Needs a root domain.",
+      "created_at": "2026-12-16T00:00:00Z"
+    }
+  }
+]
