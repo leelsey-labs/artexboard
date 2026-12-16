@@ -6,6 +6,7 @@ from django.urls import reverse
 
 from artex.fake import finding_dict
 from runs.models import CheckProfile, Finding
+from reports.publish import publish
 from runs.services import sync
 from scheduler.models import Schedule
 
@@ -76,6 +77,22 @@ class AppPageTests(FakeArtexTestCase):
         self.assertNotIn(reverse('llm:list'), page)
         self.assertNotIn(reverse('admin:index'), page)
         self.assertEqual(self.client.get(reverse('llm:list')).status_code, 403)
+
+    def test_links_follow_permissions(self):
+        run = self.start()
+        publish(run, 'ops', draft=True)
+        self.user('view_run')
+        self.assertNotContains(self.client.get(reverse('runs:detail', args=[run.pk])),
+                               reverse('runs:profile', args=[run.profile.pk]))
+        User.objects.filter(username='staff').delete()
+        self.user('view_report')
+        self.assertNotContains(self.client.get(reverse('reports:list')), reverse('runs:detail', args=[run.pk]))
+
+    def test_bulk_control_asks_first(self):
+        self.start()
+        page = self.client.get(reverse('runs:list')).content.decode()
+        self.assertIn('data-confirm="Pause the ARTEX tasks of the selected runs ({count})?"', page)
+        self.assertNotIn('value="sync" data-confirm', page)
 
     def test_run_list_filters_and_bulk_sync(self):
         run = self.start()

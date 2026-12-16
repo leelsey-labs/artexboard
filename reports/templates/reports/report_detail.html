@@ -7,7 +7,7 @@
 <div class="page-header">
   <div>
     <h1>Report <span class="id">{{ r.report_id }}</span> {% if r.kind == 'final' %}{{ "final"|badge:"green" }}{% else %}{{ r.kind|badge:"quiet" }}{% endif %}</h1>
-    <p class="subtitle">Run <a class="id" href="{% url 'runs:detail' r.run.pk %}">{{ r.run.key }}</a> for {{ r.run.engagement }}</p>
+    <p class="subtitle">Run {% if perms.runs.view_run %}<a class="id" href="{% url 'runs:detail' r.run.pk %}">{{ r.run.key }}</a>{% else %}<span class="id">{{ r.run.key }}</span>{% endif %} for {{ r.run.engagement }}</p>
   </div>
   <div class="actions">{% for n in files %}<a class="btn{% if not forloop.first %} light{% endif %}" href="{% url 'reports:download' r.pk n %}">{{ n }}</a>{% endfor %}</div>
 </div>
@@ -17,7 +17,7 @@
       <tr><th scope="row">Published</th><td>{{ r.generated_at|ago }} by {{ r.generated_by }}</td></tr>
       <tr><th scope="row">Template</th><td class="id">{{ r.template }}</td></tr>
       <tr><th scope="row">Data SHA-256</th><td class="id">{{ r.data_sha256 }}</td></tr>
-      <tr><th scope="row">Baseline</th><td>{% if r.baseline %}<a class="id" href="{% url 'runs:detail' r.baseline.pk %}">{{ r.baseline.key }}</a>{% else %}none{% endif %}</td></tr>
+      <tr><th scope="row">Baseline</th><td>{% if r.baseline %}{% if perms.runs.view_run %}<a class="id" href="{% url 'runs:detail' r.baseline.pk %}">{{ r.baseline.key }}</a>{% else %}<span class="id">{{ r.baseline.key }}</span>{% endif %}{% else %}none{% endif %}</td></tr>
       <tr><th scope="row">Quality gate</th><td>{% if r.gate_failures %}<ul class="plain">{% for g in r.gate_failures %}<li>{{ g }}</li>{% endfor %}</ul>{% elif r.kind == 'final' %}{{ "passed"|badge:"green" }}{% else %}<span class="muted">not checked for a draft</span>{% endif %}</td></tr>
     </table>
   </section>

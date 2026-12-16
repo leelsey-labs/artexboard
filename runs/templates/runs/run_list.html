@@ -18,7 +18,7 @@
   {% if bulk %}
   <div class="bulk-bar bulk-form" data-selection-bar="pk">
     <span data-selection-label="pk">Select rows to act on them.</span>
-    {% for value, label in bulk %}<button type="submit" class="btn light small" name="action" value="{{ value }}">{{ label }}</button>{% endfor %}
+    {% for value, label, confirm in bulk %}<button type="submit" class="btn light small" name="action" value="{{ value }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>{{ label }}</button>{% endfor %}
   </div>
   {% endif %}
   <div class="table-wrap">

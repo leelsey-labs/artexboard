@@ -9,7 +9,7 @@
 <div class="page-header">
   <div>
     <h1>Run <span class="id">{{ run.key }}</span> {{ run.state|run_state }} {{ live|task_status }}</h1>
-    <p class="subtitle">{{ run.engagement }}, {{ run.base_url }}, profile <a href="{% url 'runs:profile' run.profile.pk %}">{{ run.profile }}</a></p>
+    <p class="subtitle">{{ run.engagement }}, {{ run.base_url }}, profile {% if perms.runs.view_checkprofile %}<a href="{% url 'runs:profile' run.profile.pk %}">{{ run.profile }}</a>{% else %}{{ run.profile }}{% endif %}</p>
   </div>
   <div class="actions" role="group" aria-label="Run actions">
     {% if can_sync %}<form method="post" action="{% url 'runs:action' run.pk 'sync' %}" class="inline-form">{% csrf_token %}<button class="btn light" type="submit">Sync now</button></form>{% endif %}

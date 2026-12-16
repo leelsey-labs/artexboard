@@ -101,9 +101,11 @@ def run_list(request):
         runs = runs.filter(engagement=filters.get('engagement'))
     page = paginate(request, runs)
     user = request.user
-    bulk = [(a, label) for a, label, perm in (
-        ('sync', 'Sync from ARTEX', 'view_run'), ('submit', 'Finish submitting', 'start_run'),
-        ('pause', 'Pause tasks', 'control_run'), ('resume', 'Resume tasks', 'control_run'),
+    bulk = [(a, label, confirm) for a, label, perm, confirm in (
+        ('sync', 'Sync from ARTEX', 'view_run', ''),
+        ('submit', 'Finish submitting', 'start_run', 'Send the selected runs ({count}) to ARTEX?'),
+        ('pause', 'Pause tasks', 'control_run', 'Pause the ARTEX tasks of the selected runs ({count})?'),
+        ('resume', 'Resume tasks', 'control_run', 'Resume the ARTEX tasks of the selected runs ({count})?'),
     ) if user.has_perm(f'runs.{perm}')]
     return TemplateResponse(request, 'runs/run_list.html', {
         'title': 'Runs', 'filters': filters, 'clear_url': reverse('runs:list'), 'page': page,

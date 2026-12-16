@@ -55,12 +55,18 @@
     });
   });
 
-  // Forms with data-confirm ask in a dialog before submitting. Browsers without <dialog> use their own prompt.
+  // Forms, or the buttons that send them, with data-confirm ask in a dialog before submitting; {count} becomes
+  // the number of rows ticked in the form. Browsers without <dialog> use their own prompt.
   const dialog = document.getElementById('confirm-dialog');
   let pending = null;
+  const confirmText = (form, submitter) => {
+    const text = (submitter && submitter.dataset.confirm) || form.dataset.confirm || '';
+    const ticked = form.querySelectorAll('input[type="checkbox"]:checked:not([data-select-all])').length;
+    return text.replace('{count}', String(ticked));
+  };
   document.addEventListener('submit', (event) => {
     const form = event.target;
-    const message = form.dataset.confirm;
+    const message = confirmText(form, event.submitter);
     if (!message || form.dataset.confirmed) return;
     if (!dialog || typeof dialog.showModal !== 'function' || typeof form.requestSubmit !== 'function') {
       if (!window.confirm(message)) event.preventDefault();
