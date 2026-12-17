@@ -115,8 +115,12 @@ def mask(value):
 
 def assets(kind='', company='', task='', dsl='', offset=0, client=None):
     q = {'type': kind, 'company_id': company, 'task_id': task, 'dsl': dsl[:2000], 'limit': 50, 'offset': offset}
-    r = read(lambda c: c.call('GET', ['assets'], q), client)
-    return mask(r)
+    r = mask(read(lambda c: c.call('GET', ['assets'], q), client))
+    # ARTEX keeps logins as free-form objects, so every value in them is hidden, whatever its key.
+    for a in (r.get('assets') or []) if isinstance(r, dict) else []:
+        if isinstance(a, dict) and isinstance(a.get('auth'), list):
+            a['auth'] = [{k: MASK for k in e} if isinstance(e, dict) else MASK for e in a['auth']]
+    return r
 
 
 def asset_counts(client=None):

@@ -61,3 +61,12 @@ class SystemReviewTests(ConsoleTestCase):
         self.stub('GET /api/tokens/usage', {'by_profile': [], 'daily': []})
         r = self.client.get(self.url('index'))
         self.assertContains(r, 'in all, archived tasks included')
+
+
+class AssetMaskTests(ConsoleTestCase):
+    def test_every_login_value_is_hidden(self):
+        from ..services import data
+        self.stub('GET /api/assets', {'total': 1, 'assets': [{'id': 1, 'auth': [
+            {'type': 'bearer', 'value': 'Bearer LEAK1'}, {'passwd': 'LEAK2'}, 'LEAK3']}]})
+        out = repr(data.assets())
+        self.assertNotIn('LEAK', out)
