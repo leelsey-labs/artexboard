@@ -14,6 +14,7 @@ from core.text import has_control
 from engagements.policy import covering
 
 from ..gate import ident, raw, read, weaken, write
+from .tasks import owner
 
 MASK = '__masked__'
 SECRET_KEYS = ('password', 'token', 'secret', 'cookie', 'api_key', 'key')
@@ -253,6 +254,8 @@ def llm_record(actor, record_id, client=None):
 
 
 def delete_llm_records(actor, task, client=None):
+    if run := owner(ident(task)):
+        raise ArtexError(f'task {task} belongs to run {run.key}, whose evidence its model records are')
     return write(actor, 'llm.records.delete', ident(task), {},
                  lambda c: c.call('DELETE', ['llm', 'records'], {'task': ident(task)}), client)
 

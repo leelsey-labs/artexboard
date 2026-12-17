@@ -115,15 +115,23 @@ def window_problem(e, now=None):
     return ''
 
 
+_HOSTNAME = re.compile(r'^[a-z0-9_*](?:[a-z0-9_.*-]{0,252})\Z')
+
+
+def _scope_host(value):
+    """The domain of a scope row exactly as ARTEX will store it, or '' when it is not a plain host name. ARTEX
+    splits off anything after a colon as a port without checking it, so a value with a colon or brackets could be
+    stored as a different host than the one checked here; those are refused."""
+    host = value.strip().lower().rstrip('.')
+    return host if _HOSTNAME.match(host) and '..' not in host else ''
+
+
 def _widest_root(value):
     """The widest domain ARTEX may store for a root_domain row. ARTEX keeps the registrable domain (eTLD+1) of
     what it is given, which is never wider than the last two labels; checking those keeps the row inside the
     engagement without a public suffix list. A row under a multi-label suffix such as co.uk is therefore refused:
     use subdomain for it."""
-    host = value.strip().lower().rstrip('.')
-    if host.startswith('['):
-        return host
-    host = host.rsplit(':', 1)[0] if host.count(':') == 1 else host
+    host = _scope_host(value)
     try:
         ipaddress.ip_address(host)
         return host
@@ -150,9 +158,9 @@ def check(slug, base_url, hosts, scope_rows, rules, now=None):
     for s in scope_rows:
         kind, value = s.get('kind'), str(s.get('value') or '')
         if kind == 'root_domain':
-            ok = _allows_domain(e, _widest_root(value))
+            ok = bool(_scope_host(value)) and _allows_domain(e, _widest_root(value))
         elif kind in DOMAIN_SCOPE:
-            ok = _allows_domain(e, value)
+            ok = bool(_scope_host(value)) and _allows_domain(e, _scope_host(value))
         elif kind in ('ip', 'cidr'):
             try:
                 ok = _allows_net(e, value)

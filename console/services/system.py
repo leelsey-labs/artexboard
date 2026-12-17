@@ -10,7 +10,7 @@ import re
 
 from artex.client import MAX_UPLOAD, ArtexError, multipart
 
-from ..gate import ident, read, weaken, write
+from ..gate import fields, ident, read, weaken, write
 
 _KEY = re.compile(r'^\w[\w.-]{0,127}\Z')  # letters of any script: skills may have non-ASCII names
 
@@ -149,6 +149,7 @@ def save(actor, name, body, item_id=None, reason='', client=None):
     s = spec(name)
     if not isinstance(body, dict):
         raise ArtexError('the body is a JSON object')
+    fields(body, 'the body')
     method, segs = s['save'] if item_id else s.get('create') or (None, None)
     if method is None:
         raise ArtexError('this cannot be created here')

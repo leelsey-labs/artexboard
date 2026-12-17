@@ -60,17 +60,17 @@ def _rule_body(d):
 def rule_edit(request, rule_id=None):
     need(request, MANAGE)
     old = None
+    rules, error = live(svc.rules)
     if rule_id:
-        rules, error = live(svc.rules)
         old = next((r for r in rules or [] if str(r.get('id')) == str(rule_id)), None)
         if old is None:
             raise Http404(error or 'no such rule')
     initial = {k: old.get(k) for k in RuleForm.base_fields} if old else None
     return guarded_page(request, 'Edit an approval rule' if old else 'Add an approval rule', _back(), RuleForm,
                         lambda who, d, reason: svc.save_rule(who, _rule_body(d), rule_id, reason),
-                        lambda d: svc.rule_loosens(_rule_body(d), old), initial=initial,
-                        intro='Rules run in priority order, lowest first. An allow rule lets matching calls '
-                              'through without a person.')
+                        lambda d: svc.rule_loosens(_rule_body(d), old, rules or ()), initial=initial,
+                        intro='Rules run in priority order, highest first, and the first that matches decides. An '
+                              'allow rule lets matching calls through without a person.')
 
 
 @member
@@ -85,7 +85,7 @@ def rule_action(request, rule_id, what):
         loosening = svc.rule_loosens(None, old)
         apply = (lambda who, reason='': svc.delete_rule(who, rule_id, reason))
     else:
-        loosening = svc.rule_loosens({**old, 'enabled': what == 'enable'}, old)
+        loosening = svc.rule_loosens({**old, 'enabled': what == 'enable'}, old, rules or ())
         apply = (lambda who, reason='': svc.toggle_rule(who, rule_id, what == 'enable', reason))
     title = f'{what.capitalize()} rule {name}'
     if loosening:

@@ -5,6 +5,8 @@
 audit log before they are sent. Reading raw contents (traffic, LLM records, workspace files, stored secrets) is
 audited too. A write that weakens an approval guardrail also carries the reason given for it."""
 
+import re
+
 from artex.client import ArtexError, InvalidID, valid_id
 from audit.log import Log
 from runs.services.session import connect, writer
@@ -41,3 +43,14 @@ def weaken(actor, action, target, reason, detail, fn, client=None):
     if not reason or len(reason) > MAX_REASON:
         raise ArtexError(f'a reason of 1-{MAX_REASON} characters is required')
     return write(actor, f'guardrail.{action}', target, {**(detail or {}), 'reason': reason}, fn, client)
+
+
+_FIELD = re.compile(r'^[a-z][a-z0-9_]*\Z')
+
+
+def fields(obj, what):
+    """ARTEX matches JSON keys to its fields ignoring case, so a second spelling of a key could carry the value it
+    uses while the board judges another. Only ARTEX's own lower-case names are taken."""
+    bad = next((k for k in obj if not _FIELD.match(k)), None)
+    if bad is not None:
+        raise ArtexError(f'{what} has the key {bad[:40]!r}; use ARTEX\'s lower-case field names')

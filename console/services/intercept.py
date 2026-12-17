@@ -6,7 +6,7 @@ that lets something through without a person goes through the guardrail flow; th
 
 from artex.client import ArtexError
 
-from ..gate import ident, read, weaken, write
+from ..gate import fields, ident, read, weaken, write
 
 RULE_TARGETS = ('tool_name', 'tool_input')
 RULE_TYPES = ('string', 'regex', 'argv')
@@ -66,14 +66,41 @@ def history(page=1, status='', source='', decided_by='', task_id='', client=None
 # Fields of a rule that do not change what it matches or how it ranks, and fields ARTEX keeps for itself.
 RULE_COSMETIC = {'id', 'name', 'message', 'description', 'note', 'created_at', 'updated_at', 'hit_count', 'last_hit_at'}
 
-def rule_loosens(new, old=None):
-    """A rule loosens approval when it allows, when it lets a timeout allow, or when a deny or ask rule may stop
-    applying: deleted, disabled, or changed in anything that decides what it matches or whether it wins (pattern,
-    match type and target, tool, priority and the like). Only its name and notes may change freely."""
+BUILTIN_PREFIX = '[built-in]'  # ARTEX applies deny rules named so to the planner and main agent too
+
+
+def _priority(rule):
+    p = rule.get('priority')
+    return p if type(p) is int else 0
+
+
+def _outranks(new, old, rule):
+    """Whether new, saved over old (None for a new rule), comes before rule: ARTEX orders by priority, highest
+    first, then by id, so a new rule loses a tie."""
+    if old is not None and rule.get('id') == old.get('id'):
+        return False
+    if _priority(new) != _priority(rule):
+        return _priority(new) > _priority(rule)
+    ids = (old or {}).get('id'), rule.get('id')
+    return all(type(i) is int for i in ids) and ids[0] < ids[1]
+
+
+def rule_loosens(new, old=None, others=()):
+    """A rule loosens approval when it allows, when it lets a timeout allow, when a deny or ask rule may stop
+    applying (deleted, disabled, or changed in anything that decides what it matches or whether it wins: pattern,
+    match type and target, tool, priority and the like), when a built-in rule loses its name, or when an ask rule
+    comes to outrank a deny rule, since ARTEX lets the first match by priority decide. Otherwise only a rule's name
+    and notes may change freely."""
     if new is None:
         return bool(old) and old.get('enabled') and old.get('action') in ('deny', 'ask')
     if new.get('enabled') and (new.get('action') == 'allow' or
                                (new.get('timeout_enabled') and new.get('timeout_action') == 'allow')):
+        return True
+    if old and str(old.get('name') or '').startswith(BUILTIN_PREFIX) and \
+            not str(new.get('name') or '').startswith(BUILTIN_PREFIX):
+        return True
+    if new.get('enabled') and new.get('action') != 'deny' and not (old and old.get('enabled')) and any(
+            r.get('enabled') and r.get('action') == 'deny' and _outranks(new, old, r) for r in others):
         return True
     if not (old and old.get('enabled') and old.get('action') in ('deny', 'ask')):
         return False
@@ -85,11 +112,13 @@ def _rule(rule_id, client):
 
 
 def save_rule(actor, body, rule_id=None, reason='', client=None):
-    old = _rule(rule_id, client) if rule_id else None
+    current = rules(client)
+    old = next((r for r in current if str(r.get('id')) == str(rule_id)), None) if rule_id else None
     if rule_id and old is None:
         raise ArtexError(f'no rule {rule_id}')
     segs = ['intercept', 'rules', *([ident(rule_id)] if rule_id else [])]
-    return _change(actor, 'intercept.rule.save', str(rule_id or body.get('name')), body, rule_loosens(body, old),
+    return _change(actor, 'intercept.rule.save', str(rule_id or body.get('name')), body,
+                   rule_loosens(body, old, current),
                    reason, lambda c: c.call('PUT' if rule_id else 'POST', segs, body=body), client)
 
 
@@ -97,7 +126,7 @@ def toggle_rule(actor, rule_id, enabled, reason='', client=None):
     old = _rule(rule_id, client)
     if old is None:
         raise ArtexError(f'no rule {rule_id}')
-    loosening = rule_loosens({**old, 'enabled': bool(enabled)}, old)
+    loosening = rule_loosens({**old, 'enabled': bool(enabled)}, old, rules(client))
     return _change(actor, 'intercept.rule.toggle', ident(rule_id), {'enabled': bool(enabled)}, loosening, reason,
                    lambda c: c.call('POST', ['intercept', 'rules', ident(rule_id), 'toggle'],
                                     body={'enabled': bool(enabled)}), client)
@@ -150,6 +179,7 @@ def judge_loosens(new, old):
 def set_judge(actor, config, reason='', client=None):
     if not isinstance(config, dict):
         raise ArtexError('the judge configuration is a JSON object')
+    fields(config, 'the judge configuration')
     old = judge(client)
     return _change(actor, 'intercept.judge', 'judge', config, judge_loosens(config, old), reason,
                    lambda c: c.call('PUT', ['intercept', 'judge'], body=config), client)
@@ -181,6 +211,9 @@ def _pairs(rows):
 def set_exemptions(actor, rows, reason='', client=None):
     if not isinstance(rows, list):
         raise ArtexError('the exemptions are a JSON list of {host, port, note}')
+    for r in rows:
+        if isinstance(r, dict):
+            fields(r, 'an exemption')
     added = sorted(_pairs(rows) - _pairs(exemptions(client).get('exemptions') or []))
     return _change(actor, 'target_gate.exemptions', 'exemptions',
                    {'count': len(rows), 'added': [f'{h}:{p}' for h, p in added]}, bool(added), reason,

@@ -10,6 +10,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from artex.client import valid_id
 from core.access import member, need
 from core.text import clean, line
 
@@ -39,7 +40,8 @@ class ChatForm(Plain):
 def _intent(request):
     """The ?intent= filter: an intent id, or nothing."""
     value = request.GET.get('intent') or ''
-    return value if value.isdigit() and len(value) <= 19 else ''
+    return value if valid_id(value) else ''
+
 
 @member
 def sessions(request, task_id):
