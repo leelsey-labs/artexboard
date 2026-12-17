@@ -9,7 +9,7 @@
     <h1>Report <span class="id">{{ r.report_id }}</span> {% if r.kind == 'final' %}{{ "final"|badge:"green" }}{% else %}{{ r.kind|badge:"quiet" }}{% endif %}</h1>
     <p class="subtitle">Run {% if perms.runs.view_run %}<a class="id" href="{% url 'runs:detail' r.run.pk %}">{{ r.run.key }}</a>{% else %}<span class="id">{{ r.run.key }}</span>{% endif %} for {{ r.run.engagement }}</p>
   </div>
-  <div class="actions">{% for n in files %}<a class="btn{% if not forloop.first %} light{% endif %}" href="{% url 'reports:download' r.pk n %}">{{ n }}</a>{% endfor %}</div>
+  <div class="actions">{% if 'report.html' in files %}<a class="btn" href="{% url 'reports:print' r.pk %}" target="_blank" rel="noopener">Print view</a>{% endif %}{% for n in files %}<a class="btn light" href="{% url 'reports:download' r.pk n %}">{{ n }}</a>{% endfor %}</div>
 </div>
 <div class="grid grid-2 align-start">
   <section class="card">
@@ -23,7 +23,7 @@
   </section>
   <section class="card">
     <h2>Files</h2>
-    <p class="form-note muted small">Each download is checked against the hash recorded when the report was published.</p>
+    <p class="form-note muted small">Each download and the print view is checked against the hash recorded when the report was published. Print the print view from the browser to save it as PDF.</p>
     <table class="kv">{% for name, sha in hashes %}<tr><th scope="row">{{ name }}</th><td class="id">{{ sha }}</td></tr>{% endfor %}</table>
   </section>
 </div>

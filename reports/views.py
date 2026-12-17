@@ -70,24 +70,50 @@ def detail(request, pk):
         'hashes': sorted((report.files or {}).items())})
 
 
-@require_GET
-@member
-def download(request, pk, name):
-    """One rendered file as an attachment. The path comes from the Report row; name only selects a known file."""
+# A rendered report shown in the browser: inline styles only, nothing loaded, scripts and forms off.
+INLINE_CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; form-action 'none'; base-uri 'none'; "
+              "frame-ancestors 'none'; sandbox")
+
+
+def _file(request, pk, name):
+    """A rendered file of a report the user may read, checked against its recorded hash."""
     need(request, *VIEW)
     report = get_object_or_404(Report.objects.select_related('run'), pk=pk)
     if name not in CONTENT_TYPES or (name != 'manifest.json' and name not in report.files):
         raise Http404('No such report file.')
     try:
-        path = report_dir(report.run.key, report.report_id) / name
-        data = path.read_bytes()
+        data = (report_dir(report.run.key, report.report_id) / name).read_bytes()
     except (ReportError, OSError):
         raise Http404('No such report file.') from None
     if name in report.files and hashlib.sha256(data).hexdigest() != report.files[name]:
         raise Http404('The report file does not match its recorded hash.')
+    return report, data
+
+
+def inline_html(data):
+    response = HttpResponse(data, content_type=CONTENT_TYPES['report.html'])
+    response['Content-Security-Policy'] = INLINE_CSP
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@require_GET
+@member
+def download(request, pk, name):
+    """One rendered file as an attachment. The path comes from the Report row; name only selects a known file."""
+    report, data = _file(request, pk, name)
     response = HttpResponse(data, content_type=CONTENT_TYPES[name])
     response['Content-Disposition'] = f'attachment; filename="{report.run.key}-{report.report_id}-{name}"'
     response['Content-Security-Policy'] = "default-src 'none'; sandbox"
     response['X-Content-Type-Options'] = 'nosniff'
     response['Cache-Control'] = 'no-store'
     return response
+
+
+@require_GET
+@member
+def print_view(request, pk):
+    """The HTML report in the browser, laid out for printing or saving as PDF."""
+    _, data = _file(request, pk, 'report.html')
+    return inline_html(data)

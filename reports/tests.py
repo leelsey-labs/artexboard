@@ -288,6 +288,22 @@ class DownloadTests(TempDataMixin, TestCase):
         self.assertEqual(self.client.get(self.url('report.md')).status_code, 404)
 
 
+    def test_print_view(self):
+        url = reverse('reports:print', args=[self.report.pk])
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.user.user_permissions.add(Permission.objects.get(codename='view_run', content_type__app_label='runs'))
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn('Content-Disposition', r)
+        self.assertIn('sandbox', r['Content-Security-Policy'])
+        self.assertIn("form-action 'none'", r['Content-Security-Policy'])
+        self.assertIn(b'Security assessment report', r.content)
+        self.assertContains(self.client.get(reverse('reports:detail', args=[self.report.pk])), url)
+        path = self.data_dir / 'reports' / self.report.run.key / self.report.report_id / 'report.html'
+        path.write_text('tampered')
+        self.assertEqual(self.client.get(url).status_code, 404)
+
 
 class StrictTemplateTests(TestCase):
     def snapshot(self, **kw):
