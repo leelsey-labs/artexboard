@@ -32,6 +32,10 @@ def _path(value):
     value = (value or '').strip()
     if len(value) > 1024 or has_control(value) or '\\' in value or any(p == '..' for p in value.split('/')):
         raise ArtexError('invalid workspace path')
+    # ARTEX keeps folders out of the workspace by name with ASCII case folding, which a name such as tranſcripts
+    # passes while a case-insensitive file system opens transcripts.
+    if any(_segment(p) != p.lower().rstrip('. ') for p in value.split('/')):
+        raise ArtexError('invalid workspace path: a name folds to another on a case-insensitive file system')
     return value
 
 
