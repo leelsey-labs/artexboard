@@ -11,7 +11,7 @@ from audit.log import read_tail
 from runs.models import Finding
 from runs.services import InvalidInput, triage
 
-from . import classify
+from . import classify, library
 from .snapshot import ReportError, build
 from .tests import TempDataMixin, make_finding, make_run
 
@@ -41,7 +41,10 @@ class ClassificationTests(TempDataMixin, TestCase):
                     {'categories': ['<b>'], 'rules': []},
                     {'categories': [], 'rules': [{'keywords': ['!!'], 'cwe': ['CWE-1']}]},
                     {'categories': [], 'rules': [{'keywords': ['x'], 'cwe': ['89']}]},
-                    {'categories': [], 'rules': [{'keywords': ['x'], 'cwe': ['CWE-1'], 'extra': 1}]}):
+                    {'categories': [], 'rules': [{'keywords': ['x'], 'cwe': ['CWE-1'], 'extra': 1}]},
+                    {'categories': ['A'], 'rules': [{'keywords': ['x'], 'cwe': ['CWE-1'], 'category': []}]},
+                    {'categories': ['A'], 'rules': [{'keywords': ['x'], 'cwe': ['CWE-1'], 'category': None}]},
+                    {'categories': [], 'rules': [{'keywords': ['x' * 201], 'cwe': ['CWE-1']}]}):
             with self.assertRaises(ValueError, msg=bad):
                 classify.validate(bad)
         self.assertEqual(classify.validate(CUSTOM)['rules'][0]['keywords'], ['sql injection'])
@@ -73,6 +76,12 @@ class ClassificationTests(TempDataMixin, TestCase):
         self.assertContains(self.client.get(url), 'Injection')
         self.assertEqual(self.client.post(url, {'data': '{"categories": [], "rules": "x"}'}).status_code, 400)
         self.assertEqual(self.client.post(url, {'data': 'not json'}).status_code, 400)
+        self.assertEqual(self.client.post(url, {'data': '[' * 200000}).status_code, 400)
+        big = classify.validate({'categories': [], 'rules': [
+            {'keywords': [f'k{i} {j} ' + 'w' * 150 for j in range(50)], 'cwe': ['CWE-1']} for i in range(500)]})
+        with self.assertRaises(ReportError):
+            library.save_classification('alice', big)
+        self.assertFalse(classify.path().exists())
         self.assertFalse(classify.path().exists())
         self.assertRedirects(self.client.post(url, {'data': json.dumps(CUSTOM)}), url)
         self.assertEqual(json.loads(classify.path().read_text())['categories'], ['Web', 'Auth'])

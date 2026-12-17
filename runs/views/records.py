@@ -177,7 +177,7 @@ def triage(request, pk):
     except ValueError as exc:
         categories = []
         messages.error(request, f'classification.json cannot be used: {exc}')
-    form = TriageForm(request.POST or None, initial=initial, categories=categories, current=f.category)
+    form = TriageForm(request.POST or None, initial=initial, categories=categories)
     if request.method == 'POST' and form.is_valid():
         d = form.cleaned_data
         try:

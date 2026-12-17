@@ -11,6 +11,9 @@ from django.template.loader_tags import ExtendsNode, IncludeNode
 
 from audit.log import Log
 
+from runs.models import Run
+
+from .classify import MAX_FILE_BYTES as MAX_CLASSIFICATION_BYTES
 from .classify import path as classification_path
 from .render import (DEFAULT_DIR, DEFAULT_ID, MAX_TEMPLATE_BYTES, TEMPLATE_ID, ReportTemplate, _read, load_template,
                      render, template_root, write_atomic)
@@ -68,7 +71,8 @@ def _safe_read(d, name):
 
 
 def check(tid, version, md, html):
-    """Compile the sources; raises ReportError with the line at fault."""
+    """Compile the sources and render them with the newest run's data, if there is a run, so a template that
+    would fail to publish is refused here. Raises ReportError with the reason."""
     for label, src in (('report.md', md), ('report.html', html)):
         if len(src.encode()) > MAX_TEMPLATE_BYTES:
             raise ReportError(f'{label} exceeds {MAX_TEMPLATE_BYTES} bytes')
@@ -76,6 +80,12 @@ def check(tid, version, md, html):
     for label, compiled in (('report.md', template.md), ('report.html', template.html)):
         if any(compiled.nodelist.get_nodes_by_type(t) for t in (IncludeNode, ExtendsNode)):
             raise ReportError(f'{label}: include and extends are not allowed')
+    run = Run.objects.order_by('-pk').first()
+    if run is not None:
+        try:
+            preview(template, run)
+        except ReportError as exc:
+            raise ReportError(f'with run {run.key}\'s data: {exc}') from exc
     return template
 
 
@@ -124,6 +134,9 @@ def delete(actor, tid):
 def save_classification(actor, data):
     """Write already validated rules and categories to DATA_DIR/classification.json."""
     body = (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode()
+    if len(body) > MAX_CLASSIFICATION_BYTES:
+        raise ReportError(f'the classification is {len(body)} bytes when saved; the limit is '
+                          f'{MAX_CLASSIFICATION_BYTES}')
     p = classification_path()
     detail = {'sha256': hashlib.sha256(body).hexdigest(), 'rules': len(data['rules']),
               'categories': len(data['categories'])}

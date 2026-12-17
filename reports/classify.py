@@ -15,6 +15,7 @@ from django.conf import settings
 MAX_RULES = 500
 MAX_CATEGORIES = 100
 MAX_KEYWORDS = 50
+MAX_KEYWORD_CHARS = 200
 MAX_FILE_BYTES = 1 << 20
 _CATEGORY = re.compile(r"^\w[\w .,&/()'+-]{0,79}\Z")
 
@@ -115,13 +116,17 @@ def validate(data):
         if not isinstance(r, dict) or not set(r) <= {'keywords', 'cwe', 'owasp', 'category'} or 'keywords' not in r:
             raise ValueError(f'{where}: want keywords and any of cwe, owasp, category')
         kws = r['keywords']
-        if not isinstance(kws, list) or not 0 < len(kws) <= MAX_KEYWORDS or not all(isinstance(k, str) for k in kws):
-            raise ValueError(f'{where}: keywords must be a list of 1 to {MAX_KEYWORDS} phrases')
+        if (not isinstance(kws, list) or not 0 < len(kws) <= MAX_KEYWORDS
+                or not all(isinstance(k, str) and len(k) <= MAX_KEYWORD_CHARS for k in kws)):
+            raise ValueError(f'{where}: keywords must be a list of 1 to {MAX_KEYWORDS} phrases of at most '
+                             f'{MAX_KEYWORD_CHARS} characters')
         norm = [' '.join(words(k)) for k in kws]
         if not all(norm):
             raise ValueError(f'{where}: a keyword has no letters or digits')
         rule = {'keywords': list(dict.fromkeys(norm)), 'cwe': _ids(r.get('cwe', []), valid_cwe, 'cwe', where),
                 'owasp': _ids(r.get('owasp', []), valid_owasp, 'owasp', where), 'category': r.get('category', '')}
+        if not isinstance(rule['category'], str):
+            raise ValueError(f'{where}: category must be a string')
         if rule['category'] and rule['category'] not in cats:
             raise ValueError(f'{where}: category {rule["category"]!r} is not in categories')
         if not (rule['cwe'] or rule['owasp'] or rule['category']):

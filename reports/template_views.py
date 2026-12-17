@@ -131,7 +131,7 @@ def template_edit(request, tid=None):
                 return response
         elif action == 'check':
             library.check(d['id'], d['version'], d['md'], d['html'])
-            messages.success(request, 'Both templates compile.')
+            messages.success(request, 'Both templates compile and render.')
         else:
             library.save(request.user.get_username(), d['id'], d['version'], d['md'], d['html'], new=not editing)
             messages.success(request, f'Saved {d["id"]}@v{d["version"]}. It is offered when publishing a report.')
@@ -173,6 +173,8 @@ class ClassificationForm(forms.Form):
             return classify.validate(json.loads(self.cleaned_data['data']))
         except json.JSONDecodeError as exc:
             raise forms.ValidationError(f'not valid JSON: {exc}') from None
+        except RecursionError:
+            raise forms.ValidationError('the JSON is nested too deeply') from None
         except ValueError as exc:
             raise forms.ValidationError(str(exc)) from None
 

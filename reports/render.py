@@ -143,8 +143,8 @@ def render(snapshot, template):
     try:
         md = template.md.render(Context(ctx, autoescape=False)).lstrip()
         html = template.html.render(Context(ctx, autoescape=True)).lstrip()
-    except (TemplateSyntaxError, TemplateDoesNotExist) as exc:
-        raise ReportError(f'report template {template.name}: {exc}') from exc
+    except Exception as exc:  # a template can fail in any filter or tag; publishing must report it, not crash
+        raise ReportError(f'report template {template.name}: {type(exc).__name__}: {exc}') from exc
     js = json.dumps(snapshot, ensure_ascii=False, indent=2) + '\n'
     return {'report.md': md.encode(), 'report.html': html.encode(), 'report.json': js.encode()}
 

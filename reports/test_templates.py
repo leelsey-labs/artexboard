@@ -62,14 +62,15 @@ class TemplatePagesTests(TempDataMixin, TestCase):
         self.grant('publish_report')
         new = reverse('reports:template_new')
         for html in ('{% include "/etc/passwd" %}', '{% extends "base.html" %}', '{% autoescape off %}{% endautoescape %}',
-                     '{% load static %}', '{% if %}'):
+                     '{% load static %}', '{% if %}', '{{ run.key|safe }}', '{{ nothing_here }}',
+                     '{{ counts.critical|divisibleby:0 }}', '{% for a, b in findings %}{% endfor %}'):
             r = self.post(new, id='bad', html=html)
             self.assertEqual(r.status_code, 400, html)
             self.assertTrue(r.context['form'].non_field_errors(), html)
         self.assertFalse((self.data_dir / 'report_templates' / 'bad').exists())
         self.assertEqual(read_tail(), [])
         r = self.post(new, id='ok', action='check')
-        self.assertContains(r, 'Both templates compile.')
+        self.assertContains(r, 'Both templates compile and render.')
         self.assertFalse((self.data_dir / 'report_templates' / 'ok').exists())
 
     def test_upload(self):

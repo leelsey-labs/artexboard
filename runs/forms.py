@@ -48,12 +48,9 @@ class TriageForm(forms.Form):
     due_at = forms.DateField(required=False, label='Fix due', widget=forms.DateInput(attrs={'type': 'date'}),
                              help_text='When the customer agreed to fix it by.')
 
-    def __init__(self, *args, categories=(), current='', **kwargs):
+    def __init__(self, *args, categories=(), **kwargs):
         super().__init__(*args, **kwargs)
-        names = list(categories)
-        if current and current not in names:
-            names.append(current)
-        self.fields['category'].choices = [('', 'unchanged'), ('-', 'none'), *((n, n) for n in names)]
+        self.fields['category'].choices = [('', 'unchanged'), ('-', 'none'), *((n, n) for n in categories)]
 
     def clean_category(self):
         value = self.cleaned_data['category']
