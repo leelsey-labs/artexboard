@@ -22,6 +22,7 @@ from core.text import line
 
 from ..models import EvidencePackage, Finding, FindingRevision, Question, Run
 from .errors import ServiceError, SyncError
+from .errors import VerifierError
 from .evidence import evidence_path, fetch_evidence, verify
 from .limit import track
 from .session import connect, find_run
@@ -230,11 +231,18 @@ def _sync_finding(client, run, row, final, verifier, now, existing, ev):
     created = existing is None
     need_detail = created or existing.row_hash != row_hash or final
     need_evidence = ev is None or ev.evidence_version != int(row.get('evidence_version') or 0)
+    reverify_err = None
     if verifier and not need_evidence and ev.verify == EvidencePackage.Verify.NOT_RUN:
-        # An earlier verifier failure must not leave a package unverified for good.
-        ev.verify, ev.verify_note = verify(verifier, evidence_path(ev.sha256), ev.sha256)
-        ev.save(update_fields=['verify', 'verify_note'])
+        # An earlier verifier failure must not leave a package unverified for good; one still failing is raised
+        # once the finding's own changes are stored.
+        try:
+            ev.verify, ev.verify_note = verify(verifier, evidence_path(ev.sha256), ev.sha256)
+            ev.save(update_fields=['verify', 'verify_note'])
+        except VerifierError as exc:
+            reverify_err = exc
     if not need_detail and not need_evidence:
+        if reverify_err is not None:
+            raise reverify_err
         return False, False, 0
 
     detail = retests = None
@@ -260,8 +268,8 @@ def _sync_finding(client, run, row, final, verifier, now, existing, ev):
                 fetched_at=pkg.fetched_at, verify=pkg.verify, verify_note=pkg.verify_note)
             changed = True
         f.save()
-    if verify_err is not None:
-        raise verify_err
+    if (err := verify_err or reverify_err) is not None:
+        raise err
     return changed, created, 1 if pkg is not None else 0
 
 

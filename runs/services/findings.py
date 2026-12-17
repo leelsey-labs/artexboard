@@ -34,10 +34,18 @@ def _target(f):
     return {'run_key': f.run.key, 'engagement': f.run.engagement}
 
 
+def _testable(f):
+    """Refuses sending the finding's target new traffic when its engagement no longer allows testing."""
+    from engagements.enforce import resumable
+    if f.run.task_id and (why := resumable(f.run.task_id)):
+        raise InvalidInput(f'the target cannot be tested now: {why}')
+
+
 def retest(actor, f: Finding, notes='', *, client=None):
     """Start ARTEX's retester on the finding. Returns {retest, created}; created is False when one was running."""
     notes = _text(notes, 'notes')
     detail = _target(f)
+    _testable(f)
     w = writer(actor, client)
     return w.log.do('finding.retest', f.finding_id, {**detail, 'notes': notes},
                     lambda: w.client.call('POST', ['exploration', 'findings', f.finding_id, 'retests'],
@@ -48,11 +56,9 @@ def retest(actor, f: Finding, notes='', *, client=None):
 def deepen(actor, f: Finding, description, *, client=None):
     """A high-priority intent, written by a person, to dig further into the finding. It resumes or queues the task
     the finding came from, so its engagement must still allow testing."""
-    from engagements.enforce import blocked
     description = _text(description, 'a description', required=True)
     detail = _target(f)
-    if f.run.task_id and (why := blocked(f.run.task_id)):
-        raise InvalidInput(f'the task cannot be resumed: {why}')
+    _testable(f)
     w = writer(actor, client)
     return w.log.do('finding.deepen', f.finding_id, {**detail, 'description': description},
                     lambda: w.client.call('POST', ['exploration', 'findings', f.finding_id, 'deepen'],

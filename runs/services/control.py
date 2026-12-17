@@ -14,7 +14,7 @@ from artex.client import MAX_EXTEND_SECONDS, APIError, ArtexError, InvalidID, is
     valid_waiver_reason
 from audit.log import AuditError
 from core.text import line
-from engagements.enforce import blocked
+from engagements.enforce import blocked, resumable
 
 from ..models import Run
 from .errors import InvalidInput, ServiceError
@@ -42,7 +42,7 @@ def resume(actor, task_id, *, client=None):
 
 def _control(actor, task_id, action, client):
     task_id = _task_id(task_id)
-    if action == 'resume' and (why := blocked(task_id)):
+    if action == 'resume' and (why := resumable(task_id)):
         raise ServiceError(f'task {task_id} stays paused: {why}')
     w = writer(actor, client)
 
@@ -99,6 +99,8 @@ def stop(actor, task_id, reason, *, resume=False, client=None):
     if task.get('paused') and not resume:
         raise ServiceError(f'task {task_id} is paused; waiving its goals resumes it until the planner settles it. '
                            'Confirm with resume to go ahead')
+    if task.get('paused') and (why := resumable(task_id)):
+        raise ServiceError(f'task {task_id} stays paused: {why}')
     waived = 0
     for g in w.client.list_goals(task_id):
         if g.get('state') != 'open':
@@ -149,6 +151,8 @@ def decide(actor, approval_id, decision, *, expected_sha256='', client=None):
     if expected_sha256 and tool_input_sha256(p) != expected_sha256:
         raise ServiceError(f'the input of approval {aid} changed since it was shown; review it again')
     task = str(p.get('task_id') or '')
+    if decision == 'allow' and task and (why := blocked(task)):
+        raise ServiceError(f'approval {aid} cannot be allowed: {why}')
     d = Decision(aid, decision, task, p.get('tool_name') or '', tool_input_sha256(p))
     detail = {'decision': decision, 'task_id': task, 'agent': p.get('agent_name') or '', 'tool': d.tool,
               'input_sha256': d.input_sha256, 'risk': (p.get('risk') or {}).get('level') or ''}

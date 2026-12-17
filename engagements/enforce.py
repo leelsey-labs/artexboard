@@ -19,12 +19,22 @@ def problems(now):
 
 
 def blocked(task_id, now=None):
-    """Why a task's active run may not be resumed now, or ''."""
-    slugs = Run.objects.filter(task_id=task_id, state=Run.State.ACTIVE).values_list('engagement', flat=True)
+    """Why a run's task may not be resumed or sent to test again now, or ''. A finished run counts too: deepening
+    or retesting one of its findings starts its task again."""
+    slugs = Run.objects.filter(task_id=task_id).values_list('engagement', flat=True)
     for e in Engagement.objects.filter(slug__in=list(slugs)):
         if p := window_problem(e, now):
             return p
     return ''
+
+
+def resumable(task_id, now=None):
+    """blocked(), for an action that lets the task go on: when it may, its runs lose their window pause, so the
+    window's next end or closing is enforced afresh."""
+    why = blocked(task_id, now)
+    if not why:
+        Run.objects.filter(task_id=task_id).exclude(window_paused_at=None).update(window_paused_at=None)
+    return why
 
 
 def enforce(w, run, problem, now):
@@ -47,8 +57,11 @@ def enforce(w, run, problem, now):
 
 
 def due(now):
-    """(run, problem) for active runs the board has not paused for their engagement yet."""
+    """(run, problem) for active runs the board has not paused for their engagement yet. A run whose engagement
+    allows it again loses its window pause, so the next end or closing is enforced afresh."""
     found = problems(now)
+    Run.objects.filter(state=Run.State.ACTIVE).exclude(window_paused_at=None).exclude(
+        engagement__in=list(found)).update(window_paused_at=None)
     if not found:
         return []
     runs = Run.objects.filter(state=Run.State.ACTIVE, window_paused_at=None, engagement__in=list(found)).exclude(
