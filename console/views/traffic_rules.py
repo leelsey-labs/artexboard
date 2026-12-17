@@ -16,9 +16,9 @@ from ..services import data as svc
 
 MANAGE = perm('manage_traffic')
 TEMPLATES = {
-    'rewrite': {'name': '', 'enabled': False, 'phase': 'request', 'priority': 0, 'matchers': [], 'actions': [],
+    'rewrite': {'name': '', 'enabled': False, 'phase': 'request', 'priority': 0, 'matchers': {}, 'actions': [],
                 'note': ''},
-    'hook': {'name': '', 'enabled': False, 'phase': 'request', 'priority': 0, 'matchers': [], 'source': '',
+    'hook': {'name': '', 'enabled': False, 'phase': 'request', 'priority': 0, 'matchers': {}, 'source': '',
              'note': ''},
 }
 

@@ -12,7 +12,7 @@ from artex.client import MAX_UPLOAD, ArtexError, multipart
 
 from ..gate import ident, read, weaken, write
 
-_KEY = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$')
+_KEY = re.compile(r'^\w[\w.-]{0,127}\Z')  # letters of any script: skills may have non-ASCII names
 
 
 def key(value):
@@ -44,9 +44,14 @@ SPEC = {
         'note': 'Turning on web search or an interactive shell widens what an agent can do.',
     },
     'tools': {
-        'title': 'Tools', 'path': ['tools'], 'key': 'tools', 'id': 'key', 'label': 'name',
+        'title': 'Tools', 'path': ['tools'], 'key': 'tools', 'id': 'key', 'label': 'key',
         'fields': ('kind', 'description', 'agents'), 'save': ('PUT', ['tools', '{id}']),
-        'create': ('POST', ['tools', 'custom']), 'template': {'key': '', 'name': '', 'description': '', 'script': ''},
+        # ARTEX's PUT /tools/{key} keeps a custom tool's kind and code; its own route changes them.
+        'custom_save': ('PUT', ['tools', 'custom', '{id}']),
+        'create': ('POST', ['tools', 'custom']),
+        'template': {'key': '', 'description': '', 'kind': 'script', 'exec': {'code': '', 'timeout_ms': 30000},
+                     'schema': {'type': 'object', 'properties': {}}, 'agents': [], 'enabled': False,
+                     'deferred': False},
         'delete': ('DELETE', ['tools', 'custom', '{id}']),
         'actions': {'reset': ('POST', ['tools', '{id}', 'reset'])},
         'note': 'A custom tool is a script the agents run on the ARTEX host.',
@@ -68,7 +73,7 @@ SPEC = {
         'title': 'Notification channels', 'path': ['notify', 'channels'], 'key': 'channels', 'id': 'id',
         'label': 'name', 'fields': ('kind', 'enabled', 'mode', 'rate_per_min'),
         'create': ('POST', ['notify', 'channels']),
-        'template': {'name': '', 'kind': '', 'enabled': False, 'mode': 'immediate', 'config': {}, 'filter': {}},
+        'template': {'name': '', 'kind': '', 'enabled': False, 'mode': 'realtime', 'config': {}, 'filter': {}},
         'save': ('PATCH', ['notify', 'channels', '{id}']), 'delete': ('DELETE', ['notify', 'channels', '{id}']),
         'actions': {'test': ('POST', ['notify', 'channels', '{id}', 'test'])},
     },
@@ -81,9 +86,9 @@ SPEC = {
                 'change.',
     },
     'proxy-pool': {
-        'title': 'Proxy pool', 'path': ['proxy-pool'], 'key': 'entries', 'id': 'id', 'label': 'name',
-        'fields': ('kind', 'active', 'status', 'latency_ms'), 'create': ('POST', ['proxy-pool']),
-        'template': {'name': '', 'url': ''}, 'save': ('PATCH', ['proxy-pool', '{id}']),
+        'title': 'Proxy pool', 'path': ['proxy-pool'], 'key': 'entries', 'id': 'id', 'label': 'label',
+        'fields': ('enabled', 'active', 'egress_ip', 'last_check_ok'), 'create': ('POST', ['proxy-pool']),
+        'template': {'label': '', 'address': '', 'enabled': False}, 'save': ('PATCH', ['proxy-pool', '{id}']),
         'delete': ('DELETE', ['proxy-pool', '{id}']),
         'actions': {'activate': ('POST', ['proxy-pool', '{id}', 'activate']),
                     'check': ('POST', ['proxy-pool', '{id}', 'check'])},
@@ -148,6 +153,8 @@ def save(actor, name, body, item_id=None, reason='', client=None):
     if method is None:
         raise ArtexError('this cannot be created here')
     old = item(name, item_id, client) if item_id else None
+    if old is not None and s.get('custom_save') and not old.get('system'):
+        method, segs = s['custom_save']
     target = str(item_id or body.get(s['id']) or body.get('name') or name)
     detail = {'keys': sorted(body)[:40]}
     fn = (lambda c: c.call(method, _segs(segs, item_id), body=body))
@@ -235,8 +242,15 @@ def browser_status(client=None):
 
 
 def sync_status(client=None):
-    return read(lambda c: {'status': c.call('GET', ['sync', 'scopesentry', 'status']),
-                           'projects': c.call('GET', ['sync', 'scopesentry', 'projects'])}, client)
+    """The sync status, and its projects when the data source can list them; ARTEX cannot before it is set up."""
+    def get(c):
+        out = {'status': c.call('GET', ['sync', 'scopesentry', 'status'])}
+        try:
+            out['projects'] = c.call('GET', ['sync', 'scopesentry', 'projects'])
+        except ArtexError as exc:
+            out['projects_error'] = str(exc)
+        return out
+    return read(get, client)
 
 
 def sync_now(actor, client=None):

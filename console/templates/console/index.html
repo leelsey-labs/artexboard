@@ -25,15 +25,15 @@
 </section>
 {% endif %}
 <section class="card" aria-labelledby="tokens-title">
-  <h2 id="tokens-title">Token use <span class="muted small">last {{ token_days }} days</span></h2>
+  <h2 id="tokens-title">Token use</h2>
   {% if token_error %}<p class="form-errors" role="alert">Could not read the token use: {{ token_error }}</p>{% else %}
-  <p><span class="num">{{ usage.total }}</span> tokens{% if usage.cost %}, about €{{ usage.cost }}{% endif %}.</p>
+  <p><span class="num">{{ usage.total }}</span> tokens{% if usage.cost %}, about €{{ usage.cost }}{% endif %} in all, archived tasks included.</p>
   <div class="table-wrap"><table class="stack-sm">
     <thead><tr><th scope="col">Profile</th><th scope="col">Calls</th><th scope="col">Tasks</th><th scope="col">In</th><th scope="col">Out</th><th scope="col">Cached</th><th scope="col">Cost</th></tr></thead>
     <tbody>{% for p in usage.profiles %}<tr><td data-label="Profile">{{ p.profile_name|default:"—" }}</td><td data-label="Calls" class="num">{{ p.calls }}</td><td data-label="Tasks" class="num">{{ p.tasks }}</td><td data-label="In" class="num">{{ p.input_tokens }}</td><td data-label="Out" class="num">{{ p.output_tokens }}</td><td data-label="Cached" class="num">{{ p.cache_read_tokens }}</td><td data-label="Cost" class="num">{% if p.cost_eur %}€{{ p.cost_eur|floatformat:2 }}{% endif %}</td></tr>
     {% empty %}<tr><td colspan="7" class="empty">No model calls.</td></tr>{% endfor %}</tbody>
   </table></div>
-  {% if usage.days %}<h3>By day</h3><table class="stack-sm"><tbody>{% for d in usage.days %}<tr><th scope="row" class="small">{{ d.date }}</th><td><meter min="0" max="{{ usage.peak }}" value="{{ d.total }}" aria-label="{{ d.total }} tokens on {{ d.date }}"></meter></td><td class="num small">{{ d.input }} in, {{ d.output }} out</td></tr>{% endfor %}</tbody></table>{% endif %}
+  {% if usage.days %}<h3>By day, last {{ token_days }} days</h3><table class="stack-sm"><tbody>{% for d in usage.days %}<tr><th scope="row" class="small">{{ d.date }}</th><td><meter min="0" max="{{ usage.peak }}" value="{{ d.total }}" aria-label="{{ d.total }} tokens on {{ d.date }}"></meter></td><td class="num small">{{ d.input }} in, {{ d.output }} out</td></tr>{% endfor %}</tbody></table>{% endif %}
   {% endif %}
 </section>
 {% endblock %}

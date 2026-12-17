@@ -158,7 +158,8 @@ def agent_reset(request, key, part):
 @member
 def trigger_edit(request, key, trigger_id=None):
     need(request, MANAGE)
-    initial = {'kind': 'interval', 'enabled': False, 'config': {}}
+    initial = {'enabled': False, 'interval_sec': 0, 'interval_message': '', 'on_finding': False,
+               'finding_message': '', 'on_tool_call': False, 'tool_names': [], 'tool_call_message': ''}
     if trigger_id:
         data, error = live(lambda: svc.agent(key))
         initial = next((t for t in (data or {}).get('triggers') or [] if str(t.get('id')) == str(trigger_id)), None)

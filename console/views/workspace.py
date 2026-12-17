@@ -9,6 +9,7 @@ import tempfile
 
 from django import forms
 from django.http import FileResponse
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
@@ -16,7 +17,7 @@ from django.views.decorators.http import require_POST
 from core.access import member, need
 from core.pages import form_page
 from core.text import clean, line
-from runs.views.common import FAILURES, actor
+from runs.views.common import FAILURES, actor, fail
 
 from ..forms import Plain, text_field
 from ..pages import VIEW, act, confirm_page, live, may, perm, render, tidy
@@ -70,7 +71,11 @@ def download(request):
     out = tempfile.TemporaryFile()
     try:
         svc.ws_download(actor(request), path, out)
-    except FAILURES:
+    except FAILURES as exc:
+        out.close()
+        fail(request, exc)
+        return redirect(_url('workspace', _parent(path)))
+    except BaseException:
         out.close()
         raise
     out.seek(0)
@@ -92,7 +97,8 @@ def edit(request):
     need(request, WRITE)
     path = request.GET.get('path') or request.POST.get('path') or ''
     initial = {'path': path}
-    if request.method == 'GET' and path:
+    # Showing what a file holds is a raw read: without view_raw the form starts empty and saving replaces it.
+    if request.method == 'GET' and path and may(request, 'view_raw'):
         r, error = live(lambda: svc.ws_read(actor(request), path))
         if r and not r.get('binary'):
             initial['content'] = r.get('content') or ''
@@ -102,7 +108,8 @@ def edit(request):
         return act(request, lambda who: svc.ws_write(who, d['path'], d['content']), 'Saved the file.',
                    _url('workspace', _parent(d['path'])))
     return form_page(request, form, 'Edit a file', subject='Workspace', back=_url('workspace', _parent(path)),
-                     submit='Save file')
+                     submit='Save file', intro='' if may(request, 'view_raw') else
+                     'Reading files needs view_raw, so the current content is not shown; saving replaces it.')
 
 
 @member

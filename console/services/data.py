@@ -34,7 +34,7 @@ def _path(value):
 # Traffic.
 
 def traffic(filters, page=1, client=None):
-    q = {k: str(filters.get(k) or '')[:500] for k in TRAFFIC_FILTERS} | {'page': page, 'size': 50}
+    q = {k: str(filters.get(k) or '')[:500] for k in TRAFFIC_FILTERS} | {'page': page - 1, 'size': 50}
     return read(lambda c: c.call('GET', ['traffic'], q), client)
 
 
@@ -235,7 +235,7 @@ def ws_upload(actor, path, name, data, client=None):
 # Records.
 
 def llm_records(task='', model='', page=1, client=None):
-    r = read(lambda c: c.call('GET', ['llm', 'records'], {'task': task, 'model': model, 'page': page,
+    r = read(lambda c: c.call('GET', ['llm', 'records'], {'task': task, 'model': model, 'page': page - 1,
                                                          'size': 50}), client)
     for rec in r.get('records') or []:
         rec.pop('request_body', None)
@@ -254,7 +254,7 @@ def delete_llm_records(actor, task, client=None):
 
 
 def commands(task='', q='', page=1, client=None):
-    return read(lambda c: c.call('GET', ['commands'], {'task': task, 'q': q[:200], 'page': page, 'size': 50}),
+    return read(lambda c: c.call('GET', ['commands'], {'task': task, 'q': q[:200], 'page': page - 1, 'size': 50}),
                 client)
 
 

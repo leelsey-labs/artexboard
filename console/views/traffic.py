@@ -7,13 +7,14 @@ import tempfile
 
 from django import forms
 from django.http import FileResponse
+from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core.access import member, need
 from core.pages import form_page
 from core.text import clean
-from runs.views.common import FAILURES, actor
+from runs.views.common import FAILURES, actor, fail
 
 from ..forms import Plain, as_json, text_field
 from ..pages import VIEW, act, confirm_page, live, may, perm, render, tidy
@@ -58,7 +59,11 @@ def export(request):
     out = tempfile.TemporaryFile()
     try:
         svc.export_har(actor(request), _filters(request), out)
-    except Exception:
+    except FAILURES as exc:
+        out.close()
+        fail(request, exc)
+        return redirect(reverse('console:traffic'))
+    except BaseException:
         out.close()
         raise
     out.seek(0)
