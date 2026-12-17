@@ -73,6 +73,7 @@ class WorkspaceTests(ConsoleTestCase):
         r = self.client.get(self.url('workspace_file') + '?path=loot/creds.txt')
         self.assertContains(r, 'admin:pw')
         self.assertTrue(self.entries('raw.workspace.read'))
+        self.stub('GET /api/workspace/list', lambda req: {'path': req.params().get('path', ''), 'entries': []})
         seen = self.stub('POST /api/workspace/write', {'ok': True})
         self.client.post(self.url('workspace_edit'), {'path': 'notes.txt', 'content': 'hi'})
         self.assertEqual(seen, [{'path': 'notes.txt', 'content': 'hi'}])

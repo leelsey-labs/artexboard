@@ -202,8 +202,14 @@ def save_setting(actor, key, body, reason='', client=None):
     return write(actor, f'system.settings.{key}', key, detail, fn, client)
 
 
-def run_test(actor, key, client=None):
-    return write(actor, f'system.test.{key}', key, {}, lambda c: c.call('POST', TESTS[key]), client)
+PRUNES = ('retention',)  # deletes traffic, a run's included, past the retention period
+
+
+def run_test(actor, key, reason='', client=None):
+    fn = (lambda c: c.call('POST', TESTS[key]))
+    if key in PRUNES:
+        return weaken(actor, f'system.test.{key}', key, reason, {}, fn, client)
+    return write(actor, f'system.test.{key}', key, {}, fn, client)
 
 
 # Agents beyond their configuration.

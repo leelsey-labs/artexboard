@@ -4,7 +4,7 @@
 """ARTEX's system pages, driven by services.system.SPEC."""
 
 from django import forms
-from django.http import Http404
+from django.http import Http404, HttpResponseNotAllowed
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
@@ -13,7 +13,7 @@ from core.pages import form_page
 from core.text import clean
 
 from ..forms import JSONForm, as_json
-from ..pages import VIEW, act, confirm_page, guarded_page, json_page, live, may, perm, render, tidy
+from ..pages import VIEW, act, confirm_page, guarded_page, json_page, live, may, perm, render, tidy, weaken_page
 from ..services import system as svc
 from .common import page_number
 
@@ -106,11 +106,18 @@ def setting(request, key):
 
 
 @member
-@require_POST
 def run_test(request, key):
     need(request, MANAGE)
     if key not in svc.TESTS:
         raise Http404('no such test')
+    back = reverse('console:setting', args=['general'])
+    if key in svc.PRUNES:
+        return weaken_page(request, 'Prune traffic past its retention', back,
+                           lambda who, reason: svc.run_test(who, key, reason), 'Pruned.',
+                           intro='Traffic older than the retention period goes, including what board runs and '
+                                 'their findings point at.')
+    if request.method != 'POST':
+        return HttpResponseNotAllowed(['POST'])
     return act(request, lambda who: svc.run_test(who, key),
                lambda r: f'{key}: ' + as_json(tidy(r or {}, 300))[:500], reverse('console:setting', args=['general']))
 
