@@ -78,6 +78,7 @@ class ClassificationTests(TempDataMixin, TestCase):
         self.assertEqual(json.loads(classify.path().read_text())['categories'], ['Web', 'Auth'])
         self.assertRedirects(self.client.post(url, {'action': 'reset'}), url)
         self.assertFalse(classify.path().exists())
+        self.assertRedirects(self.client.post(url, {'action': 'reset'}), url)  # nothing to reset: a message
         self.assertEqual([e['action'] for e in read_tail() if e['phase'] == 'ok'],
                          ['report.classification.reset', 'report.classification.save'])
 

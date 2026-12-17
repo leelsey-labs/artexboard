@@ -383,7 +383,7 @@ def missing_parts(v):
     if not required:
         return []
     if not any(s['body'].strip() for s in v['sections']):
-        return 'ARTEX has not written its report yet'
+        return 'ARTEX has not written its report yet; once its reporter agent has, sync the run'
     return [p for p in required if not v['part'][p].strip()]
 
 

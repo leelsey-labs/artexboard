@@ -203,6 +203,9 @@ def classification(request):
             messages.warning(request, str(exc))
             return redirect('reports:classification')
         except (ReportError, AuditError, OSError) as exc:
+            if reset:
+                messages.error(request, str(exc))
+                return redirect('reports:classification')
             form.add_error(None, str(exc))
     return TemplateResponse(request, 'reports/classification.html', {
         'title': 'Classification', 'form': form, 'back': back, 'custom': custom},

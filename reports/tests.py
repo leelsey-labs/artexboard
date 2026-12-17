@@ -208,7 +208,7 @@ class PartsTests(TestCase):
         s = build(run)
         self.assertIn("finding 1: its report has no evidence, reproduction, remediation section; ARTEX's reporter "
                       'agent writes them', s.gate)
-        self.assertIn('finding 2: ARTEX has not written its report yet', s.gate)
+        self.assertIn('finding 2: ARTEX has not written its report yet; once its reporter agent has, sync the run', s.gate)
         with override_settings(REPORT_REQUIRED_SECTIONS=['remediation']):
             self.assertIn('finding 1: its report has no remediation section; ARTEX\'s reporter agent writes them',
                           build(run).gate)
