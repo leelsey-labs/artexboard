@@ -17,7 +17,7 @@ from core.text import clean
 from runs.views.common import FAILURES, actor, fail
 
 from ..forms import Plain, as_json, text_field
-from ..pages import VIEW, act, confirm_page, live, may, perm, render, tidy
+from ..pages import VIEW, act, confirm_page, live, may, perm, render, tidy, weaken_page
 from ..services import data as svc
 from .common import page_number
 
@@ -129,9 +129,9 @@ def delete_host(request):
 @member
 def delete_all(request):
     need(request, MANAGE)
-    return confirm_page(request, 'Delete all traffic', reverse('console:traffic'),
-                        lambda who: svc.delete_traffic(who, everything=True), 'Deleted all captured traffic.',
-                        danger=True, submit='Delete everything',
-                        intro='Every captured request and response goes, including what findings point at. '
-                              'This cannot be undone; export a HAR file first if you need it.')
+    return weaken_page(request, 'Delete all traffic', reverse('console:traffic'),
+                       lambda who, reason: svc.delete_traffic(who, everything=True, reason=reason),
+                       'Deleted all captured traffic.',
+                       intro='Every captured request and response goes, including what board runs and their '
+                             'findings point at. This cannot be undone; export a HAR file first if you need it.')
 

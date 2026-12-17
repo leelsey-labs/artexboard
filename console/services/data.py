@@ -11,7 +11,9 @@ import urllib.parse
 
 from artex.client import MAX_UPLOAD, ArtexError, multipart
 from core.text import has_control
-from engagements.policy import covering
+from engagements.models import Engagement
+from engagements.policy import allows_host, covering
+from runs.models import Run
 
 from ..gate import ident, raw, read, weaken, write
 from .tasks import owner
@@ -41,9 +43,34 @@ def _keeps_evidence(path, whole):
     return segs[0] == 'evidence' or (segs[0] == 'tasks' and owner(segs[1]) is not None)
 
 
-def _writable(path, whole=False):
-    if _keeps_evidence(path, whole):
-        raise ArtexError(f'{path or "the workspace root"} holds run evidence, which the console does not change')
+def _real(path, client):
+    """path with its folders as ARTEX resolves them, which may run through links: ARTEX lists a folder under its
+    real path, so the nearest one that exists is read back and the rest appended. The last name stays as given,
+    since ARTEX refuses to write through a link and removes a link as a link."""
+    segs = [s for s in path.split('/') if s not in ('', '.')]
+    if not segs:
+        return ''
+    parent, rest = segs[:-1], segs[-1:]
+    while True:
+        try:
+            r = read(lambda c, p='/'.join(parent): c.call('GET', ['workspace', 'list'], {'path': p}), client)
+            break
+        except ArtexError:
+            if not parent:
+                raise
+            rest.insert(0, parent.pop())
+    base = str(r.get('path') or '') if isinstance(r, dict) else ''
+    return '/'.join(filter(None, [base, *rest]))
+
+
+def _writable(path, client=None, *, whole=False, name=''):
+    """Refuse a change to run evidence, by the path as given and as ARTEX will resolve it. A link swapped in
+    between this check and the change is not seen."""
+    target = '/'.join(filter(None, (path, name)))
+    for p in (target, _real(target, client)):
+        if _keeps_evidence(p, whole):
+            raise ArtexError(f'{target or "the workspace root"} holds run evidence, which the console does not '
+                             'change')
     return path
 
 
@@ -77,13 +104,31 @@ def import_har(actor, data, client=None):
                  lambda c: c.send('POST', ['traffic', 'import', 'har'], data, 'application/json'), client)
 
 
-def delete_traffic(actor, host=None, everything=False, client=None):
+def _run_host(host):
+    """Whether a board run tested host, by its targets or its engagement's scope, so its traffic is evidence."""
+    for run in Run.objects.only('base_url', 'hosts'):
+        if host == (urllib.parse.urlsplit(run.base_url).hostname or '') or host in (run.hosts or []):
+            return True
+    for e in Engagement.objects.filter(slug__in=Run.objects.values('engagement')):
+        try:
+            if allows_host(e, host):
+                return True
+        except ValueError:
+            return True
+    return False
+
+
+def delete_traffic(actor, host=None, everything=False, reason='', client=None):
+    """A host a run tested keeps its traffic. Deleting everything cannot spare a run's, so it is a guardrail change
+    with a reason."""
     if everything:
-        return write(actor, 'traffic.delete_all', 'traffic', {},
-                     lambda c: c.call('DELETE', ['traffic', 'all']), client)
-    host = (host or '').strip().lower()
+        return weaken(actor, 'traffic.delete_all', 'traffic', reason, {},
+                      lambda c: c.call('DELETE', ['traffic', 'all']), client)
+    host = (host or '').strip().lower().rstrip('.')
     if not host or len(host) > 253 or has_control(host):
         raise ArtexError('name a host')
+    if _run_host(host):
+        raise ArtexError(f'{host} was tested by a board run, whose evidence its traffic is')
     return write(actor, 'traffic.delete', host, {},
                  lambda c: c.call('DELETE', ['traffic', 'hosts'], body={'hosts': [host]}), client)
 
@@ -221,15 +266,16 @@ def ws_download(actor, path, out, client=None):
 
 
 def ws_write(actor, path, content, client=None):
-    path = _writable(_path(path))
+    path = _path(path)
     if not path or len(content.encode()) > MAX_FILE:
         raise ArtexError(f'name the file; its content is at most {MAX_FILE >> 20} MiB')
+    _writable(path, client)
     return write(actor, 'workspace.write', path, {'sha256': hashlib.sha256(content.encode()).hexdigest()},
                  lambda c: c.call('POST', ['workspace', 'write'], body={'path': path, 'content': content}), client)
 
 
 def ws_mkdir(actor, path, client=None):
-    path = _writable(_path(path))
+    path = _writable(_path(path), client)
     return write(actor, 'workspace.mkdir', path, {},
                  lambda c: c.call('POST', ['workspace', 'mkdir'], body={'path': path}), client)
 
@@ -238,15 +284,16 @@ def ws_delete(actor, path, client=None):
     path = _path(path)
     if not path:
         raise ArtexError('the workspace root cannot be deleted')
-    _writable(path, whole=True)
+    _writable(path, client, whole=True)
     return write(actor, 'workspace.delete', path, {},
                  lambda c: c.call('DELETE', ['workspace', 'delete'], {'path': path}), client)
 
 
 def ws_upload(actor, path, name, data, client=None):
-    path = _writable(_path(path))
+    path = _path(path)
     if len(data) > MAX_UPLOAD:
         raise ArtexError(f'a file is at most {MAX_UPLOAD >> 20} MiB')
+    _writable(path, client, name=name)
     body, ctype = multipart(files={'file': (name, data)})
     return write(actor, 'workspace.upload', f'{path}/{name}',
                  {'sha256': hashlib.sha256(data).hexdigest(), 'size': len(data)},

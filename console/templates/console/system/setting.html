@@ -10,5 +10,5 @@
 <p class="list-inline small"><a href="{% url 'console:setting' 'general' %}">General</a> · <a href="{% url 'console:setting' 'dnslog' %}">DNSLog</a> · <a href="{% url 'console:setting' 'ssrf' %}">SSRF verification</a></p>
 {% if error %}<p class="form-errors" role="alert">Could not read the settings: {{ error }}</p>{% endif %}
 <section class="card"><pre class="text">{{ body }}</pre></section>
-{% if can_manage and key == 'general' %}<section class="card"><h2>Checks</h2><div class="actions wrap">{% for t in tests %}<form method="post" action="{% url 'console:system_test' t %}">{% csrf_token %}<button class="btn light small">{{ t }}</button></form>{% endfor %}</div></section>{% endif %}
+{% if can_manage and key == 'general' %}<section class="card"><h2>Checks</h2><div class="actions wrap">{% for t in tests %}{% if t == 'retention' %}<a class="btn light small" href="{% url 'console:system_test' t %}">{{ t }}…</a>{% else %}<form method="post" action="{% url 'console:system_test' t %}">{% csrf_token %}<button class="btn light small">{{ t }}</button></form>{% endif %}{% endfor %}</div></section>{% endif %}
 {% endblock %}

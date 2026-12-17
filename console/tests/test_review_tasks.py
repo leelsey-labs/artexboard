@@ -222,6 +222,7 @@ class SweepTests(ConsoleTestCase):
 
     def test_workspace_keeps_run_evidence(self):
         self.active_run()
+        self.stub('GET /api/workspace/list', lambda req: {'path': req.params().get('path', ''), 'entries': []})
         deleted = self.stub('DELETE /api/workspace/delete', {'ok': True})
         written = self.stub('POST /api/workspace/write', {'ok': True})
         for path in ('tasks/42', 'Tasks/42/', 'evidence', './evidence/x', 'tasks', 'tasks/77'):
@@ -268,3 +269,44 @@ class SweepTests(ConsoleTestCase):
                                                            'pattern': 'https://evil.com\\@app.example.test/',
                                                            'note': ''})
         self.assertEqual(seen, [])
+
+
+class LinkTests(ConsoleTestCase):
+    def test_a_folder_that_links_to_run_evidence_is_kept(self):
+        self.active_run()
+        real = {'': '', 'link': 'tasks/42', 'notes': 'notes'}
+
+        def listing(req):
+            path = req.params().get('path', '')
+            return (200, {'path': real[path], 'entries': []}) if path in real else (404, {'error': 'no such path'})
+        self.fake.overrides['GET /api/workspace/list'] = listing
+        deleted = self.stub('DELETE /api/workspace/delete', {'ok': True})
+        written = self.stub('POST /api/workspace/write', {'ok': True})
+        self.client.post(self.url('workspace_delete'), {'path': 'link/findings.db'})
+        self.client.post(self.url('workspace_edit'), {'path': 'link/new/x.txt', 'content': 'x'})
+        self.client.post(self.url('workspace_delete'), {'path': 'link'})  # removes the link alone
+        self.client.post(self.url('workspace_edit'), {'path': 'notes/x.txt', 'content': 'x'})
+        self.assertEqual([d['path'] for d in deleted], ['link'])
+        self.assertEqual([w['path'] for w in written], ['notes/x.txt'])
+
+
+class TrafficEvidenceTests(ConsoleTestCase):
+    def test_a_run_hosts_traffic_is_kept(self):
+        self.active_run()
+        seen = self.stub('DELETE /api/traffic/hosts', {'deleted': 1})
+        for host in ('app.example.test', 'API.example.test.', 'other.test'):
+            self.client.post(self.url('traffic_delete_host'), {'host': host})
+        self.assertEqual(seen, [{'hosts': ['other.test']}])
+
+    def test_deleting_everything_and_pruning_need_the_guardrail_flow(self):
+        everything = self.stub('DELETE /api/traffic/all', {'ok': True})
+        pruned = self.stub('POST /api/traffic/retention/run', {'deleted': 3})
+        self.client.post(self.url('traffic_delete_all'))
+        self.client.post(self.url('system_test', 'retention'))
+        self.assertEqual((everything, pruned), ([], []))
+        self.assertEqual(self.client.get(self.url('system_test', 'retention')).status_code, 200)
+        self.client.post(self.url('traffic_delete_all'), CONFIRM)
+        self.client.post(self.url('system_test', 'retention'), CONFIRM)
+        self.assertEqual((len(everything), len(pruned)), (1, 1))
+        self.assertTrue(self.entries('guardrail.traffic.delete_all'))
+        self.assertEqual(self.client.get(self.url('system_test', 'python')).status_code, 405)
