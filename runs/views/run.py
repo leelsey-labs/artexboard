@@ -325,7 +325,9 @@ def stop(request, pk):
 
 @member
 def publish(request, pk):
+    # A render error can quote the report data, so publishing needs the right to read runs as well.
     need(request, 'publish_report')
+    need(request, 'view_run')
     run = get_object_or_404(Run, pk=pk)
     form = PublishForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():

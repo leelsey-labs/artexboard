@@ -34,6 +34,11 @@ class TemplatePagesTests(TempDataMixin, TestCase):
         for url in (reverse('reports:templates'), reverse('reports:template_new')):
             self.assertEqual(self.client.get(url).status_code, 403)
 
+    def test_publishing_needs_the_right_to_read_runs(self):
+        self.grant('publish_report')
+        r = self.client.post(reverse('runs:publish', args=[self.run.pk]), {'draft': 'on'})
+        self.assertEqual(r.status_code, 403)
+
     def test_create_edit_delete(self):
         self.grant('publish_report')
         new = reverse('reports:template_new')
@@ -41,6 +46,7 @@ class TemplatePagesTests(TempDataMixin, TestCase):
         self.assertContains(r, 'Security assessment report')  # starts as a copy of the built-in template
         self.assertEqual(self.post(new, id='Bad Id').status_code, 400)
         self.assertEqual(self.post(new, id='board-default').status_code, 400)
+        self.assertEqual(self.post(new, id='new').status_code, 400)
         self.assertFalse((self.data_dir / 'report_templates' / 'board-default').exists())
         self.assertRedirects(self.post(new, id='short'), reverse('reports:templates'))
         self.assertEqual(chosen('short').name, 'short@v1')

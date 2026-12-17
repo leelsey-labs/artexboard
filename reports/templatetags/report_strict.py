@@ -6,6 +6,10 @@ so a template cannot mark it safe or turn autoescaping off."""
 
 from django import template
 
+from .report_bounds import register as _bounds
+
+bounded_filters = _bounds.filters
+
 register = template.Library()
 
 
@@ -16,6 +20,14 @@ def _refuse(name):
 
 
 register.filter('safe', _refuse('|safe'), is_safe=False)
+
+
+def _stringformat(value, arg):
+    # Django marks the result safe when value is a literal, though arg may carry report text.
+    return bounded_filters['stringformat'](value, arg)
+
+
+register.filter('stringformat', _stringformat, is_safe=False)
 register.filter('safeseq', _refuse('|safeseq'), is_safe=False)
 
 

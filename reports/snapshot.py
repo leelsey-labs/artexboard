@@ -29,7 +29,7 @@ _HEADING = re.compile(r'^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*\Z')
 _FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)\Z')
 _SETEXT = re.compile(r'^ {0,3}(=+|-+)[ \t]*\Z')
 _BREAK = re.compile(r'^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*\Z')
-_BLOCK = re.compile(r'^ {0,3}(?:[-+*>]|\d{1,9}[.)])(?:[ \t]|\Z)')
+_BLOCK = re.compile(r'^ {0,3}(?:(?:[-+*>]|\d{1,9}[.)])(?:[ \t]|\Z)|\|)')  # list, quote or table row
 
 # The sections ARTEX's reporter agent writes, by the name a template uses, with the headings each is found under.
 PARTS = {
@@ -352,8 +352,10 @@ def gate(run, findings, views):
         out.append(f'at the last sync ARTEX reported a broken guardrail: {guard_text(run.live)}')
     cov = (run.live or {}).get('coverage') or {}
     if cov.get('enabled') and not cov.get('complete'):
-        out.append(f'coverage is not complete ({cov.get("state") or "unknown"}, {cov.get("gaps", 0)} gap(s)); test '
-                   'the open cells or waive them with a reason')
+        state = re.sub(r'[^a-z0-9_ -]', '', str(cov.get('state') or '').lower())[:40] or 'unknown'
+        gaps = cov.get('gaps') if type(cov.get('gaps')) is int else '?'
+        out.append(f'coverage is not complete ({state}, {gaps} gap(s)); test the open cells or waive them with a '
+                   'reason')
     current = {f.finding_id: f for f in findings}
     for v in views:
         f = current[v['id']]
