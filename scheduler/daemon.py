@@ -29,7 +29,8 @@ from .schedule import due, run_key
 _TERMINAL = (Run.State.SUBMIT_FAILED, Run.State.INGESTED, Run.State.REPORTED)
 _ENDED = (*_TERMINAL, Run.State.FINISHED)  # its ARTEX task has ended, even if its ingest has not
 _FAILURES = (ArtexError, AuditError, ServiceError, OSError, ValueError)
-_ITEM_FAILURES = (*_FAILURES, DatabaseError)  # a locked database or a clash fails one item, not the rest
+# a locked database, a clash or a reply of the wrong shape fails one item, not the rest
+_ITEM_FAILURES = (*_FAILURES, DatabaseError, TypeError, AttributeError, LookupError)
 
 
 class Daemon:

@@ -39,6 +39,7 @@ class WeakenForm(Confirm, Plain):
     """A change that turns off or loosens an approval guardrail: the reason is recorded in the audit log, and the
     current password proves the person at the keyboard holds the account."""
 
+    requires_proof = True
     reason = text_field('Reason', MAX_REASON, help_text='Recorded in the audit log with your name.', rows=3)
 
 

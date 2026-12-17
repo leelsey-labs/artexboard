@@ -37,6 +37,16 @@ class RuleTests(ConsoleTestCase):
         self.assertEqual(seen[0]['action'], 'allow')
         self.assertEqual(self.entries('guardrail.intercept.rule.save')[0]['detail']['reason'], 'lab only')
 
+    def test_an_account_with_nothing_to_confirm_with_cannot_loosen(self):
+        seen = self.stub('POST /api/intercept/rules', {'id': 9})
+        u = self.user('view_console', 'manage_intercept', 'weaken_guardrail')
+        u.set_unusable_password()
+        u.save()
+        self.client.force_login(u)
+        r = self.client.post(reverse('console:rule_add'), {**RULE, 'action': 'allow', 'reason': 'x'})
+        self.assertContains(r, 'no password or authenticator')
+        self.assertEqual(seen, [])
+
     def test_disabling_a_deny_rule_is_a_guardrail_change(self):
         seen = self.stub('POST /api/intercept/rules/5/toggle', {'ok': True})
         self.client.post(reverse('console:rule_action', args=['5', 'disable']))

@@ -56,8 +56,26 @@ class BoardUserAdmin(AuditedAdmin, PlainTitle, UserAdmin):
     fieldsets = UserAdmin.fieldsets + (('Sign-in', {'fields': ('two_step', 'single_sign_on')}),)
     actions = ['reset_two_step', 'unlink_single_sign_on']
 
+    # Only a superuser grants rights or changes a superuser: otherwise changing users would be enough to become one,
+    # and a new password or a reset two-step would take a superuser's account.
+    PRIVILEGE_FIELDS = ('is_superuser', 'groups', 'user_permissions')
+
     def get_queryset(self, request):
         return super().get_queryset(request).select_related('totp')
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return fields if request.user.is_superuser else (*fields, *self.PRIVILEGE_FIELDS)
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and obj.is_superuser and not request.user.is_superuser:
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.is_superuser and not request.user.is_superuser:
+            return False
+        return super().has_delete_permission(request, obj)
 
     def user_change_password(self, request, id, form_url=''):
         # Django saves the password before logging the change and outside a transaction.
@@ -78,6 +96,8 @@ class BoardUserAdmin(AuditedAdmin, PlainTitle, UserAdmin):
         """fn(actor, user) for each user, stopping at the first change that cannot be audited. The count done, or
         None after a failure."""
         done = 0
+        if not request.user.is_superuser:
+            queryset = queryset.filter(is_superuser=False)
         for user in queryset:
             try:
                 fn(request.user.get_username(), user)
@@ -104,7 +124,9 @@ class BoardUserAdmin(AuditedAdmin, PlainTitle, UserAdmin):
 
 @admin.register(Group)
 class BoardGroupAdmin(AuditedAdmin, PlainTitle, GroupAdmin):
-    pass
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        return fields if request.user.is_superuser else (*fields, 'permissions')
 
 
 @admin.register(LoginFailure)
