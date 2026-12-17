@@ -51,7 +51,7 @@ class TemplatePagesTests(TempDataMixin, TestCase):
         self.post(edit, id='other', version=2)
         self.assertEqual(chosen('short').name, 'short@v2')
         r = self.post(edit, version=2, html='<p>changed</p>')
-        self.assertIn('raise its version', str(r.context['form'].non_field_errors()))
+        self.assertIn('needs a higher version', str(r.context['form'].non_field_errors()))
         self.post(edit, version=3, html='<p>changed</p>')
         self.assertEqual(chosen('short').name, 'short@v3')
         self.post(edit, version=4)
@@ -97,7 +97,7 @@ class TemplatePagesTests(TempDataMixin, TestCase):
             library.save('alice', 'tpl', 7, '# new\n', '<p>new</p>', new=False)
         self.assertEqual(chosen('tpl').name, 'tpl@v1')
         self.assertEqual((self.data_dir / 'report_templates' / 'tpl' / 'report.html').read_text(), HTML)
-        self.assertEqual(sorted(p.name for p in (self.data_dir / 'report_templates').iterdir()), ['tpl'])
+        self.assertEqual(sorted(p.name for p in (self.data_dir / 'report_templates').iterdir() if p.name != '.lock'), ['tpl'])
 
     def test_upload(self):
         self.grant('publish_report')

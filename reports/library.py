@@ -17,7 +17,7 @@ from runs.models import Run
 from .classify import MAX_FILE_BYTES as MAX_CLASSIFICATION_BYTES
 from .classify import path as classification_path
 from .render import (DEFAULT_DIR, DEFAULT_ID, MAX_TEMPLATE_BYTES, TEMPLATE_ID, ReportTemplate, _read, load_template,
-                     render, template_root, write_atomic)
+                     render, template_root, templates_locked, write_atomic)
 from .snapshot import ReportError, build
 
 FILES = ('template.json', 'report.md', 'report.html')
@@ -34,16 +34,16 @@ def _dir(tid):
 def entries():
     """Every template folder, with its name or the reason it cannot be used."""
     out = []
-    root = template_root()
-    if not root.is_dir():
+    if not template_root().is_dir():
         return out
-    for d in sorted(root.iterdir()):
-        if not d.is_dir() or not TEMPLATE_ID.match(d.name):
-            continue
-        try:
-            out.append({'id': d.name, 'name': load_template(d).name, 'error': ''})
-        except ReportError as exc:
-            out.append({'id': d.name, 'name': '', 'error': str(exc)})
+    with templates_locked() as root:
+        for d in sorted(root.iterdir()):
+            if not d.is_dir() or not TEMPLATE_ID.match(d.name):
+                continue
+            try:
+                out.append({'id': d.name, 'name': load_template(d).name, 'error': ''})
+            except ReportError as exc:
+                out.append({'id': d.name, 'name': '', 'error': str(exc)})
     return out
 
 
@@ -54,6 +54,13 @@ def builtin():
 def read(tid):
     """The sources of a saved template, readable even when they do not compile."""
     d = _dir(tid)
+    if not template_root().is_dir():
+        raise ReportError(f'no report template {tid!r}')
+    with templates_locked():
+        return _stored(tid, d)
+
+
+def _stored(tid, d):
     if not d.is_dir():
         raise ReportError(f'no report template {tid!r}')
     try:
@@ -101,15 +108,6 @@ def save(actor, tid, version, md, html, *, new, sample=False):
     one's place, so a failure never leaves a mix of old and new files. A changed template needs a higher version,
     because a report's id comes from the template's name and its data."""
     d = _dir(tid)
-    if new and d.exists():
-        raise ReportError(f'a template {tid!r} already exists')
-    if not new:
-        if not d.is_dir():
-            raise ReportError(f'no report template {tid!r}')
-        stored = read(tid)
-        if (stored['md'], stored['html']) != (md, html) and version <= stored['version']:
-            raise ReportError(f'the template changed; raise its version above {stored["version"]} so reports made '
-                              'with the earlier one keep their own name')
     check(tid, version, md, html, sample=sample)
     files = {'template.json': (json.dumps({'id': tid, 'version': version}) + '\n').encode(),
              'report.md': md.encode(), 'report.html': html.encode()}
@@ -135,22 +133,35 @@ def save(actor, tid, version, md, html, *, new, sample=False):
                 stage.rename(d)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
-    Log(actor).do('report.template.save', tid, detail, apply)
+    with templates_locked():
+        if new and d.exists():
+            raise ReportError(f'a template {tid!r} already exists')
+        if not new:
+            stored = _stored(tid, d)
+            if version < stored['version'] or (
+                    (stored['md'], stored['html']) != (md, html) and version == stored['version']):
+                raise ReportError(f'the template is at version {stored["version"]}; a changed template needs a '
+                                  'higher version, so reports made with the earlier one keep their own name')
+        Log(actor).do('report.template.save', tid, detail, apply)
 
 
 def delete(actor, tid):
     d = _dir(tid)
     if not d.is_dir():
         raise ReportError(f'no report template {tid!r}')
-    others = sorted(p.name for p in d.iterdir() if p.name not in FILES)
-    if others:
-        raise ReportError('the folder holds other files; remove them on the server first: ' + ', '.join(others[:5]))
 
     def apply():
         for name in FILES:
             (d / name).unlink(missing_ok=True)
         d.rmdir()
-    Log(actor).do('report.template.delete', tid, {}, apply)
+    with templates_locked():
+        if not d.is_dir():
+            raise ReportError(f'no report template {tid!r}')
+        others = sorted(p.name for p in d.iterdir() if p.name not in FILES)
+        if others:
+            raise ReportError('the folder holds other files; remove them on the server first: '
+                              + ', '.join(others[:5]))
+        Log(actor).do('report.template.delete', tid, {}, apply)
 
 
 def save_classification(actor, data):

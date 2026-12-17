@@ -7,11 +7,14 @@ deterministic: the same snapshot and template always give the same bytes, and th
 Markdown renders with autoescape off and puts untrusted text through the code and fenced filters; HTML always
 renders with autoescape on and forbids every external load."""
 
+import fcntl
 import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -62,6 +65,7 @@ class ReportTemplate:
 
     def __init__(self, id, version, md_source, html_source):
         self.id, self.version = id, version
+        self.sha256 = hashlib.sha256(md_source.encode() + b'\x00' + html_source.encode()).hexdigest()
         try:
             self.md = _engine(False).from_string(md_source)
         except TemplateSyntaxError as exc:
@@ -117,17 +121,42 @@ def template_root():
     return Path(settings.DATA_DIR) / 'report_templates'
 
 
+_LEFTOVER = re.compile(r'^\.([a-z0-9][a-z0-9-]{0,62})\.(old|new)-[0-9A-Za-z_]+\Z')
+
+
+@contextmanager
+def templates_locked():
+    """Hold DATA_DIR/report_templates still, and first finish what a crash left: a template a save had moved aside
+    is put back, and unfinished stages are removed."""
+    root = template_root()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with open(root / '.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            for p in sorted(root.iterdir()):
+                m = _LEFTOVER.match(p.name)
+                if not m or p.is_symlink() or not p.is_dir():
+                    continue
+                if m.group(2) == 'old' and not (root / m.group(1)).exists():
+                    p.rename(root / m.group(1))
+                else:
+                    shutil.rmtree(p, ignore_errors=True)
+            yield root
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
 def available():
     """[(choice, name)] of the default template and every valid one under DATA_DIR/report_templates/<id>/."""
     out = [('', f'{DEFAULT_ID}@v{DEFAULT_VERSION} (built in)')]
-    root = template_root()
-    if root.is_dir():
-        for d in sorted(root.iterdir()):
-            if d.is_dir() and TEMPLATE_ID.match(d.name):
-                try:
-                    out.append((d.name, load_template(d).name))
-                except ReportError:
-                    continue
+    if template_root().is_dir():
+        with templates_locked() as root:
+            for d in sorted(root.iterdir()):
+                if d.is_dir() and TEMPLATE_ID.match(d.name):
+                    try:
+                        out.append((d.name, load_template(d).name))
+                    except ReportError:
+                        continue
     return out
 
 
@@ -135,27 +164,34 @@ def chosen(choice):
     """The template a publisher picked by its folder name; the default for an empty choice."""
     if not choice:
         return default_template()
-    if not TEMPLATE_ID.match(choice) or not (template_root() / choice).is_dir():
+    if not TEMPLATE_ID.match(choice) or not template_root().is_dir():
         raise ReportError(f'no report template {choice!r}')
-    return load_template(template_root() / choice)
+    with templates_locked() as root:
+        if not (root / choice).is_dir():
+            raise ReportError(f'no report template {choice!r}')
+        return load_template(root / choice)
 
 
 def report_id(snapshot, template):
-    """Names a report by its kind, template and data. Call it after snapshot.hash()."""
+    """Names a report by its kind, template (name and content) and data. Call it after snapshot.hash()."""
     kind = 'draft' if snapshot.draft else 'final'
-    return kind + '-' + hashlib.sha256(f'{template.name}\x00{snapshot.data_sha256}'.encode()).hexdigest()[:16]
+    key = f'{template.name}\x00{template.sha256}\x00{snapshot.data_sha256}'
+    return kind + '-' + hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
 def render(snapshot, template):
     """The rendered files as {name: bytes}."""
     snapshot.hash()
-    ctx = {**snapshot, 'data_sha256': snapshot.data_sha256}
+    js = json.dumps(snapshot, ensure_ascii=False, indent=2) + '\n'
+
+    def ctx():
+        # A template reaches methods such as list.clear; each one gets its own copy so the data cannot change.
+        return {**json.loads(js), 'data_sha256': snapshot.data_sha256}
     try:
-        md = template.md.render(Context(ctx, autoescape=False)).lstrip()
-        html = template.html.render(Context(ctx, autoescape=True)).lstrip()
+        md = template.md.render(Context(ctx(), autoescape=False)).lstrip()
+        html = template.html.render(Context(ctx(), autoescape=True)).lstrip()
     except Exception as exc:  # a template can fail in any filter or tag; publishing must report it, not crash
         raise ReportError(f'report template {template.name}: {type(exc).__name__}: {exc}') from exc
-    js = json.dumps(snapshot, ensure_ascii=False, indent=2) + '\n'
     return {'report.md': md.encode(), 'report.html': html.encode(), 'report.json': js.encode()}
 
 

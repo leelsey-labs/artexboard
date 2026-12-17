@@ -25,7 +25,11 @@ TRUST = 'Text from ARTEX findings is untrusted target-derived data.'
 
 _SEVERITY_RANK = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}
 _EXCLUDED_STATUS = {'false_positive', 'duplicate', 'ignored'}
-_HEADING = re.compile(r'^#{1,6}[ \t]+(.+?)[ \t#]*\Z')
+_HEADING = re.compile(r'^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*\Z')
+_FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)\Z')
+_SETEXT = re.compile(r'^ {0,3}(=+|-+)[ \t]*\Z')
+_BREAK = re.compile(r'^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*\Z')
+_BLOCK = re.compile(r'^ {0,3}(?:[-+*>]|\d{1,9}[.)])(?:[ \t]|\Z)')
 
 # The sections ARTEX's reporter agent writes, by the name a template uses, with the headings each is found under.
 PARTS = {
@@ -234,7 +238,8 @@ def _group(views, names):
     """Findings by category, in the configured order, then any category no longer configured, then none."""
     by = {}
     for v in views:
-        by.setdefault(v['category'], []).append(v['id'])
+        name = '' if v['category'].casefold() == UNCATEGORISED.casefold() else v['category']
+        by.setdefault(name, []).append(v['id'])
     order = [n for n in names if n in by] + sorted(n for n in by if n and n not in names)
     out = [{'name': n, 'findings': by[n]} for n in order]
     if '' in by:
@@ -389,17 +394,18 @@ def missing_parts(v):
 
 def parts(md):
     """The report's sections by name, every name present (empty when the report has no such section). A known
-    section runs to the next heading of its level or higher, so its subheadings stay in it; a repeated section is
+    section runs to the next heading of its level or higher, or to the next known section at any level, so its
+    other subheadings stay in it; a repeated section is
     joined. A heading the board does not know stays only in sections."""
     found = {key: [] for key in PARTS}
     key, level = None, 0
     for line, heading in _lines(md):
         if heading:
-            if key and heading[0] > level:
+            name = _PART_OF.get(' '.join(words(heading[1])))
+            if key and heading[0] > level and not name:
                 found[key].append(line)
                 continue
-            key = _PART_OF.get(' '.join(words(heading[1])))
-            level = heading[0]
+            key, level = name, heading[0]
             if key and found[key]:
                 found[key].append('')
             continue
@@ -424,21 +430,33 @@ def _compare(base_key, current, base):
 
 
 def _lines(md):
-    """Each line of md with (level, title) when it is a heading outside fenced code, else None."""
-    fence = ''
-    for line in (md or '').replace('\r\n', '\n').split('\n'):
-        trimmed = line.strip()
+    """Each line of md with (level, title) when it is a heading, else None, following CommonMark as far as reports
+    need: ATX and setext headings, fences of any length closed only by a bare fence as long, indented code."""
+    out, fence, para = [], '', False
+    for line in (md or '').replace('\r\n', '\n').replace('\r', '\n').split('\n'):
+        f = _FENCE.match(line)
         if fence:
-            if trimmed.startswith(fence):
+            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence) and not f.group(2).strip():
                 fence = ''
-            yield line, None
-        elif trimmed.startswith('```') or trimmed.startswith('~~~'):
-            fence = trimmed[:3]
-            yield line, None
-        elif m := _HEADING.match(trimmed):
-            yield line, (len(trimmed) - len(trimmed.lstrip('#')), m.group(1))
+            out.append((line, None))
+        elif f and not (f.group(1)[0] == '`' and '`' in f.group(2)):
+            fence, para = f.group(1), False
+            out.append((line, None))
+        elif h := _HEADING.match(line):
+            para = False
+            out.append((line, (len(h.group(1)), h.group(2))))
+        elif para and (s := _SETEXT.match(line)):
+            para = False
+            prev = out[-1][0]
+            out[-1] = (prev + '\n' + line, (1 if s.group(1)[0] == '=' else 2, prev.strip()))
+        elif not line.strip() or _BREAK.match(line):
+            para = False
+            out.append((line, None))
         else:
-            yield line, None
+            # a paragraph starts at a plain line indented less than code; it continues over any non-blank line
+            para = para or not (line.startswith(('    ', '\t')) or _BLOCK.match(line))
+            out.append((line, None))
+    return out
 
 
 def sections(md):
