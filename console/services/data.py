@@ -7,6 +7,7 @@ lie inside an open engagement."""
 
 import base64
 import hashlib
+import unicodedata
 import urllib.parse
 
 from artex.client import MAX_UPLOAD, ArtexError, multipart
@@ -34,19 +35,45 @@ def _path(value):
     return value
 
 
+TASK_FOLDERS = (('tasks',), ('spill', 'tasks'))  # where ARTEX keeps a task's files and its spilled outputs
+
+
+def _segment(name):
+    # As a case-insensitive file system may match it: folded as Unicode folds case (ſ is s), more widely than
+    # str.lower, with trailing dots and spaces dropped as Windows drops them.
+    return unicodedata.normalize('NFKC', name).casefold().rstrip('. ')
+
+
 def _keeps_evidence(path, whole):
-    """Whether path holds run evidence in ARTEX's data dir: the finding evidence store, or the folder of a task a
-    run owns. whole also counts the folders above them. Segments are read as ARTEX compares them."""
-    segs = [s for s in (p.lower().rstrip('. ') for p in path.split('/')) if s not in ('', '.')]
-    if not segs or segs == ['tasks']:
+    """Whether path holds run evidence in ARTEX's data dir: the finding evidence store, or the files or spilled
+    outputs of a task a run owns. whole also counts the folders above them."""
+    segs = [s for s in map(_segment, path.split('/')) if s not in ('', '.')]
+    if not segs:
         return whole
-    return segs[0] == 'evidence' or (segs[0] == 'tasks' and owner(segs[1]) is not None)
+    if segs[0] == 'evidence':
+        return True
+    for base in TASK_FOLDERS:
+        if tuple(segs[:len(base)]) == base[:len(segs)]:
+            if len(segs) <= len(base):
+                return whole
+            return owner(segs[len(base)]) is not None
+    return False
+
+
+def _real_file(path, client):
+    """Where ARTEX writes path when it already exists: it follows a link in the last name too, and its read reports
+    the real path. '' when there is nothing there to read."""
+    try:
+        r = read(lambda c: c.call('GET', ['workspace', 'read'], {'path': path}), client)
+    except ArtexError:
+        return ''
+    return str(r.get('path') or '') if isinstance(r, dict) else ''
 
 
 def _real(path, client):
     """path with its folders as ARTEX resolves them, which may run through links: ARTEX lists a folder under its
-    real path, so the nearest one that exists is read back and the rest appended. The last name stays as given,
-    since ARTEX refuses to write through a link and removes a link as a link."""
+    real path, so the nearest one that exists is read back and the rest appended. The last name stays as given:
+    ARTEX removes a link as a link; a write is checked against _real_file as well."""
     segs = [s for s in path.split('/') if s not in ('', '.')]
     if not segs:
         return ''
@@ -67,7 +94,10 @@ def _writable(path, client=None, *, whole=False, name=''):
     """Refuse a change to run evidence, by the path as given and as ARTEX will resolve it. A link swapped in
     between this check and the change is not seen."""
     target = '/'.join(filter(None, (path, name)))
-    for p in (target, _real(target, client)):
+    resolved = [target, _real(target, client)]
+    if not whole:
+        resolved.append(_real_file(target, client))
+    for p in resolved:
         if _keeps_evidence(p, whole):
             raise ArtexError(f'{target or "the workspace root"} holds run evidence, which the console does not '
                              'change')
