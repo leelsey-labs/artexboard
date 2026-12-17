@@ -74,6 +74,10 @@ class TemplateForm(forms.Form):
         return data
 
 
+def _may_sample(request):
+    return request.user.has_perm('runs.view_run')
+
+
 def _runs(request):
     if not request.user.has_perm('runs.view_run'):
         return []
@@ -130,10 +134,12 @@ def template_edit(request, tid=None):
             if (response := _preview(request, form, d)) is not None:
                 return response
         elif action == 'check':
-            library.check(d['id'], d['version'], d['md'], d['html'])
-            messages.success(request, 'Both templates compile and render.')
+            library.check(d['id'], d['version'], d['md'], d['html'], sample=_may_sample(request))
+            messages.success(request, 'Both templates compile and render with the newest run.' if _may_sample(request)
+                             else 'Both templates compile.')
         else:
-            library.save(request.user.get_username(), d['id'], d['version'], d['md'], d['html'], new=not editing)
+            library.save(request.user.get_username(), d['id'], d['version'], d['md'], d['html'], new=not editing,
+                         sample=_may_sample(request))
             messages.success(request, f'Saved {d["id"]}@v{d["version"]}. It is offered when publishing a report.')
             return redirect('reports:templates')
     except OutcomeNotLogged as exc:

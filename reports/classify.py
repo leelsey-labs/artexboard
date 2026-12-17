@@ -16,6 +16,7 @@ MAX_RULES = 500
 MAX_CATEGORIES = 100
 MAX_KEYWORDS = 50
 MAX_KEYWORD_CHARS = 200
+UNCATEGORISED = 'Uncategorised'  # the group for findings with no category
 MAX_FILE_BYTES = 1 << 20
 _CATEGORY = re.compile(r"^\w[\w .,&/()'+-]{0,79}\Z")
 
@@ -105,6 +106,8 @@ def validate(data):
         if not isinstance(c, str) or not _CATEGORY.match(c) or c != c.strip():
             raise ValueError(f'category {c!r} must be 1 to 80 letters, digits, spaces and . , & / ( ) \' + -, '
                              'starting with a letter or digit')
+    if any(c.casefold() == UNCATEGORISED.casefold() for c in cats):
+        raise ValueError(f'{UNCATEGORISED!r} is the group for findings with no category; choose another name')
     if len(set(cats)) != len(cats):
         raise ValueError('categories must not repeat')
     rules = data['rules']

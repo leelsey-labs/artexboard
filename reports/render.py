@@ -16,7 +16,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from django.conf import settings
-from django.template import Context, Engine, TemplateDoesNotExist, TemplateSyntaxError
+from django.template import Context, Engine, TemplateSyntaxError
+from django.template.defaulttags import CsrfTokenNode, DebugNode, URLNode
+from django.template.loader_tags import ExtendsNode, IncludeNode
 
 from runs.models import RUN_KEY
 
@@ -51,6 +53,10 @@ def _engine(autoescape):
     return Engine(loaders=[], libraries={}, builtins=builtins, autoescape=autoescape, string_if_invalid=_Missing('%s'))
 
 
+# Tags that read files, settings, the URL map or the request rather than the report data.
+REFUSED_TAGS = (IncludeNode, ExtendsNode, URLNode, DebugNode, CsrfTokenNode)
+
+
 class ReportTemplate:
     """A versioned pair of Markdown and HTML templates."""
 
@@ -64,6 +70,10 @@ class ReportTemplate:
             self.html = _engine(True).from_string(html_source)
         except TemplateSyntaxError as exc:
             raise ReportError(f'report template {id}: html: {exc}') from exc
+        for label, compiled in (('markdown', self.md), ('html', self.html)):
+            if any(compiled.nodelist.get_nodes_by_type(t) for t in REFUSED_TAGS):
+                raise ReportError(f'report template {id}: {label}: include, extends, url, debug and csrf_token '
+                                  'are not allowed')
 
     @property
     def name(self):

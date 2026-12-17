@@ -21,6 +21,7 @@ from .models import Report
 from .publish import GateFailed, publish
 from .render import default_template, load_template, render, report_id
 from .snapshot import PARTS, ReportError, build, parts, sections
+from .render import ReportTemplate
 from .templatetags.report_filters import md_block, md_code
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -193,13 +194,26 @@ class SnapshotTests(TestCase):
 
 class PartsTests(TestCase):
     def test_parts_by_name(self):
-        got = parts(sections('## Overview\nA\n## Proof of Concept\n```\n## PoC not a heading\n```\n'
-                             '## Remediation\nB\n### Remediation ##\nC\n## Vendor notes\nD\n'))
+        got = parts('## Overview\nA\n## Proof of Concept\n```\n## PoC not a heading\n```\n'
+                    '## Remediation\nB\n## Remediation ##\nC\n## Vendor notes\nD\n')
         self.assertEqual(set(got), set(PARTS))
         self.assertEqual(got['overview'], 'A')
         self.assertIn('## PoC not a heading', got['poc'])
         self.assertEqual(got['remediation'], 'B\n\nC')
         self.assertEqual(got['impact'], '')
+
+    def test_subheadings_stay_in_their_part(self):
+        md = ('# Title\n## Evidence\n### Request\n```\nGET /\n```\n### Response\n```\n200\n```\n'
+              + ''.join(f'### Note {i}\nn\n' for i in range(45)) + '## Remediation\nfix\n')
+        got = parts(md)
+        self.assertIn('### Request', got['evidence'])
+        self.assertIn('GET /', got['evidence'])
+        self.assertIn('### Note 44', got['evidence'])
+        self.assertEqual(got['remediation'], 'fix')
+        run = make_run()
+        make_finding(run, '1', 'high', 'confirmed', 1, True,
+                     report='## Reproduction steps\n### Step 1\nsend\n' + md)
+        self.assertEqual(build(run).gate, [])
 
     def test_gate_needs_sections(self):
         run = make_run()

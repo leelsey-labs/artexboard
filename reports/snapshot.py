@@ -15,7 +15,7 @@ from core.text import clean
 from runs.models import Run
 from runs.services.ingest import guard_text
 
-from .classify import active, suggest, words
+from .classify import UNCATEGORISED, active, suggest, words
 from .cvss import CVSSError, cvss_score
 
 MAX_SECTIONS = 40
@@ -238,7 +238,7 @@ def _group(views, names):
     order = [n for n in names if n in by] + sorted(n for n in by if n and n not in names)
     out = [{'name': n, 'findings': by[n]} for n in order]
     if '' in by:
-        out.append({'name': 'Uncategorised', 'findings': by['']})
+        out.append({'name': UNCATEGORISED, 'findings': by['']})
     return out
 
 
@@ -287,7 +287,7 @@ def _view(f, classification):
         v['class_source'] = 'none'
     v['summary'] = clean(d.get('summary'))
     v['sections'] = sections(clean(d.get('report')))
-    v['part'] = parts(v['sections'])
+    v['part'] = parts(clean(d.get('report')))
     if f.latest is not None:
         ev = f.latest
         v['evidence'] = {'sha256': ev.sha256, 'size': ev.size, 'evidence_version': ev.evidence_version,
@@ -387,15 +387,25 @@ def missing_parts(v):
     return [p for p in required if not v['part'][p].strip()]
 
 
-def parts(secs):
-    """The report's sections by name, every name present (empty when the report has no such section). A
-    repeated section is joined; a heading the board does not know stays only in sections."""
-    out = dict.fromkeys(PARTS, '')
-    for s in secs:
-        key = _PART_OF.get(' '.join(words(s['title'])))
-        if key and s['body'].strip():
-            out[key] = f'{out[key]}\n\n{s["body"]}' if out[key] else s['body']
-    return out
+def parts(md):
+    """The report's sections by name, every name present (empty when the report has no such section). A known
+    section runs to the next heading of its level or higher, so its subheadings stay in it; a repeated section is
+    joined. A heading the board does not know stays only in sections."""
+    found = {key: [] for key in PARTS}
+    key, level = None, 0
+    for line, heading in _lines(md):
+        if heading:
+            if key and heading[0] > level:
+                found[key].append(line)
+                continue
+            key = _PART_OF.get(' '.join(words(heading[1])))
+            level = heading[0]
+            if key and found[key]:
+                found[key].append('')
+            continue
+        if key:
+            found[key].append(line)
+    return {k: truncate('\n'.join(v).strip(), MAX_SECTION_CHARS) for k, v in found.items()}
 
 
 def _compare(base_key, current, base):
@@ -413,9 +423,27 @@ def _compare(base_key, current, base):
     return changes
 
 
+def _lines(md):
+    """Each line of md with (level, title) when it is a heading outside fenced code, else None."""
+    fence = ''
+    for line in (md or '').replace('\r\n', '\n').split('\n'):
+        trimmed = line.strip()
+        if fence:
+            if trimmed.startswith(fence):
+                fence = ''
+            yield line, None
+        elif trimmed.startswith('```') or trimmed.startswith('~~~'):
+            fence = trimmed[:3]
+            yield line, None
+        elif m := _HEADING.match(trimmed):
+            yield line, (len(trimmed) - len(trimmed.lstrip('#')), m.group(1))
+        else:
+            yield line, None
+
+
 def sections(md):
     """Split ARTEX's report Markdown at its headings. Headings inside fenced code are not split on."""
-    out, body, fence = [], [], ''
+    out, body = [], []
     cur = {'title': 'Details'}
 
     def flush():
@@ -424,21 +452,10 @@ def sections(md):
             out.append({'title': cur['title'], 'body': truncate(text, MAX_SECTION_CHARS)})
         body.clear()
 
-    for line in (md or '').replace('\r\n', '\n').split('\n'):
-        trimmed = line.strip()
-        if fence:
-            if trimmed.startswith(fence):
-                fence = ''
-            body.append(line)
-            continue
-        if trimmed.startswith('```') or trimmed.startswith('~~~'):
-            fence = trimmed[:3]
-            body.append(line)
-            continue
-        m = _HEADING.match(trimmed)
-        if m and len(out) < MAX_SECTIONS:
+    for line, heading in _lines(md):
+        if heading and len(out) < MAX_SECTIONS:
             flush()
-            cur = {'title': truncate(m.group(1), 200)}
+            cur = {'title': truncate(heading[1], 200)}
             continue
         body.append(line)
     flush()

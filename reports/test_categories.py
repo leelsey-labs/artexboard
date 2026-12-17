@@ -44,7 +44,8 @@ class ClassificationTests(TempDataMixin, TestCase):
                     {'categories': [], 'rules': [{'keywords': ['x'], 'cwe': ['CWE-1'], 'extra': 1}]},
                     {'categories': ['A'], 'rules': [{'keywords': ['x'], 'cwe': ['CWE-1'], 'category': []}]},
                     {'categories': ['A'], 'rules': [{'keywords': ['x'], 'cwe': ['CWE-1'], 'category': None}]},
-                    {'categories': [], 'rules': [{'keywords': ['x' * 201], 'cwe': ['CWE-1']}]}):
+                    {'categories': [], 'rules': [{'keywords': ['x' * 201], 'cwe': ['CWE-1']}]},
+                    {'categories': ['uncategorised'], 'rules': []}):
             with self.assertRaises(ValueError, msg=bad):
                 classify.validate(bad)
         self.assertEqual(classify.validate(CUSTOM)['rules'][0]['keywords'], ['sql injection'])

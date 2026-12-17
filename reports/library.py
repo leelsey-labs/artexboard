@@ -6,11 +6,12 @@ deleting are recorded in the audit log first."""
 
 import hashlib
 import json
-
-from django.template.loader_tags import ExtendsNode, IncludeNode
+import secrets
+import shutil
+import tempfile
+from pathlib import Path
 
 from audit.log import Log
-
 from runs.models import Run
 
 from .classify import MAX_FILE_BYTES as MAX_CLASSIFICATION_BYTES
@@ -70,17 +71,15 @@ def _safe_read(d, name):
         return ''
 
 
-def check(tid, version, md, html):
-    """Compile the sources and render them with the newest run's data, if there is a run, so a template that
-    would fail to publish is refused here. Raises ReportError with the reason."""
+def check(tid, version, md, html, *, sample=False):
+    """Compile the sources and, with sample, render them with the newest run's data (if there is a run) so a
+    template that would fail to publish is refused here. Only a user who may read runs gets sample, since a render
+    error can quote the data. Raises ReportError with the reason."""
     for label, src in (('report.md', md), ('report.html', html)):
         if len(src.encode()) > MAX_TEMPLATE_BYTES:
             raise ReportError(f'{label} exceeds {MAX_TEMPLATE_BYTES} bytes')
     template = ReportTemplate(tid or 'preview', version, md, html)
-    for label, compiled in (('report.md', template.md), ('report.html', template.html)):
-        if any(compiled.nodelist.get_nodes_by_type(t) for t in (IncludeNode, ExtendsNode)):
-            raise ReportError(f'{label}: include and extends are not allowed')
-    run = Run.objects.order_by('-pk').first()
+    run = Run.objects.order_by('-pk').first() if sample else None
     if run is not None:
         try:
             preview(template, run)
@@ -97,22 +96,45 @@ def preview(template, run):
     return render(snap, template)
 
 
-def save(actor, tid, version, md, html, *, new):
+def save(actor, tid, version, md, html, *, new, sample=False):
+    """Write the template's three files as one change: they are staged in a new folder that then takes the old
+    one's place, so a failure never leaves a mix of old and new files. A changed template needs a higher version,
+    because a report's id comes from the template's name and its data."""
     d = _dir(tid)
     if new and d.exists():
         raise ReportError(f'a template {tid!r} already exists')
-    if not new and not d.is_dir():
-        raise ReportError(f'no report template {tid!r}')
-    check(tid, version, md, html)
+    if not new:
+        if not d.is_dir():
+            raise ReportError(f'no report template {tid!r}')
+        stored = read(tid)
+        if (stored['md'], stored['html']) != (md, html) and version <= stored['version']:
+            raise ReportError(f'the template changed; raise its version above {stored["version"]} so reports made '
+                              'with the earlier one keep their own name')
+    check(tid, version, md, html, sample=sample)
     files = {'template.json': (json.dumps({'id': tid, 'version': version}) + '\n').encode(),
              'report.md': md.encode(), 'report.html': html.encode()}
     detail = {'version': version, 'new': new,
               **{f'{n}_sha256': hashlib.sha256(files[n]).hexdigest() for n in ('report.md', 'report.html')}}
 
     def apply():
-        d.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for name in FILES:
-            write_atomic(d / name, files[name])
+        d.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        stage = Path(tempfile.mkdtemp(dir=d.parent, prefix=f'.{tid}.new-'))
+        try:
+            for name in FILES:
+                write_atomic(stage / name, files[name])
+            if d.exists():
+                old = d.parent / f'.{tid}.old-{secrets.token_hex(4)}'
+                d.rename(old)
+                try:
+                    stage.rename(d)
+                except BaseException:
+                    old.rename(d)
+                    raise
+                shutil.rmtree(old, ignore_errors=True)
+            else:
+                stage.rename(d)
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
     Log(actor).do('report.template.save', tid, detail, apply)
 
 

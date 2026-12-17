@@ -50,19 +50,29 @@ class TemplatePagesTests(TempDataMixin, TestCase):
         self.assertContains(self.client.get(edit), 'run.engagement')
         self.post(edit, id='other', version=2)
         self.assertEqual(chosen('short').name, 'short@v2')
+        r = self.post(edit, version=2, html='<p>changed</p>')
+        self.assertIn('raise its version', str(r.context['form'].non_field_errors()))
+        self.post(edit, version=3, html='<p>changed</p>')
+        self.assertEqual(chosen('short').name, 'short@v3')
+        self.post(edit, version=4)
         self.assertFalse((self.data_dir / 'report_templates' / 'other').exists())
-        self.assertContains(self.client.get(reverse('reports:templates')), 'short@v2')
+        self.assertContains(self.client.get(reverse('reports:templates')), 'short@v4')
         self.client.post(reverse('reports:template_delete', args=['short']))
         self.assertFalse((self.data_dir / 'report_templates' / 'short').exists())
         self.assertEqual([(e['action'], e['phase']) for e in read_tail()][:2],
                          [('report.template.delete', 'ok'), ('report.template.delete', 'attempt')])
-        self.assertEqual(len([e for e in read_tail() if e['action'] == 'report.template.save']), 4)
+        self.assertEqual(len([e for e in read_tail() if e['action'] == 'report.template.save']), 8)
 
     def test_refuses_unsafe_or_broken(self):
         self.grant('publish_report')
         new = reverse('reports:template_new')
+        # Without view_run a template is only compiled, so a render error cannot quote run data.
+        r = self.post(new, id='leak', action='check', html='{{ findings.0.name|divisibleby:0 }}')
+        self.assertContains(r, 'Both templates compile.')
+        self.grant('view_run')
         for html in ('{% include "/etc/passwd" %}', '{% extends "base.html" %}', '{% autoescape off %}{% endautoescape %}',
                      '{% load static %}', '{% if %}', '{{ run.key|safe }}', '{{ nothing_here }}',
+                     '{% url findings.0.name %}', '{% debug %}', '{% csrf_token %}',
                      '{{ counts.critical|divisibleby:0 }}', '{% for a, b in findings %}{% endfor %}'):
             r = self.post(new, id='bad', html=html)
             self.assertEqual(r.status_code, 400, html)
@@ -70,8 +80,24 @@ class TemplatePagesTests(TempDataMixin, TestCase):
         self.assertFalse((self.data_dir / 'report_templates' / 'bad').exists())
         self.assertEqual(read_tail(), [])
         r = self.post(new, id='ok', action='check')
-        self.assertContains(r, 'Both templates compile and render.')
+        self.assertContains(r, 'Both templates compile and render with the newest run.')
         self.assertFalse((self.data_dir / 'report_templates' / 'ok').exists())
+
+    def test_failed_save_keeps_the_old_template(self):
+        from unittest import mock
+        from . import library
+        library.save('alice', 'tpl', 1, MD, HTML, new=True)
+        real = library.write_atomic
+
+        def failing(path, data):
+            if path.name == 'report.md':
+                raise OSError(28, 'No space left on device')
+            return real(path, data)
+        with mock.patch.object(library, 'write_atomic', failing), self.assertRaises(OSError):
+            library.save('alice', 'tpl', 7, '# new\n', '<p>new</p>', new=False)
+        self.assertEqual(chosen('tpl').name, 'tpl@v1')
+        self.assertEqual((self.data_dir / 'report_templates' / 'tpl' / 'report.html').read_text(), HTML)
+        self.assertEqual(sorted(p.name for p in (self.data_dir / 'report_templates').iterdir()), ['tpl'])
 
     def test_upload(self):
         self.grant('publish_report')
