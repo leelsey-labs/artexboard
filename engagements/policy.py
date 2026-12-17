@@ -115,6 +115,22 @@ def window_problem(e, now=None):
     return ''
 
 
+def _widest_root(value):
+    """The widest domain ARTEX may store for a root_domain row. ARTEX keeps the registrable domain (eTLD+1) of
+    what it is given, which is never wider than the last two labels; checking those keeps the row inside the
+    engagement without a public suffix list. A row under a multi-label suffix such as co.uk is therefore refused:
+    use subdomain for it."""
+    host = value.strip().lower().rstrip('.')
+    if host.startswith('['):
+        return host
+    host = host.rsplit(':', 1)[0] if host.count(':') == 1 else host
+    try:
+        ipaddress.ip_address(host)
+        return host
+    except ValueError:
+        return '.'.join(host.split('.')[-2:])
+
+
 def check(slug, base_url, hosts, scope_rows, rules, now=None):
     """Raise OutOfBounds unless a run with these targets, ARTEX scope rows and intercept rules may start now."""
     e = Engagement.objects.filter(slug=slug).first()
@@ -133,7 +149,9 @@ def check(slug, base_url, hosts, scope_rows, rules, now=None):
             raise OutOfBounds(f'{h} is outside the scope of engagement {e.slug}')
     for s in scope_rows:
         kind, value = s.get('kind'), str(s.get('value') or '')
-        if kind in DOMAIN_SCOPE:
+        if kind == 'root_domain':
+            ok = _allows_domain(e, _widest_root(value))
+        elif kind in DOMAIN_SCOPE:
             ok = _allows_domain(e, value)
         elif kind in ('ip', 'cidr'):
             try:

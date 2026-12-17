@@ -5,6 +5,7 @@
 the page can only be denied here."""
 
 import json
+import re
 
 from django.contrib import messages
 from django.http import Http404
@@ -22,6 +23,7 @@ from ..models import Run
 from .common import FAILURES, actor, fail, need
 
 MAX_APPROVAL_INPUT = 64 << 10
+SHA256 = re.compile(r'^[0-9a-f]{64}\Z')
 
 
 def input_text(approval):
@@ -103,10 +105,21 @@ def bulk_decide(request):
         raise Http404('no such decision')
     picks = request.POST.getlist('pick')[:MAX_BULK_DECIDE]
     done = skipped = 0
+    held = {}
+    if decision == 'allow':
+        try:
+            held = {str(p.get('id')): p for p in services.list_approvals()}
+        except FAILURES as exc:
+            fail(request, exc)
+            return redirect('runs:approvals')
     for pick in picks:
         aid, _, rest = pick.partition(':')
-        sha, _, flag = rest.partition(':')
-        if decision == 'allow' and flag == 'deny-only':
+        sha = rest.partition(':')[0]
+        # The hash pin and the length limit are the server's to enforce, whatever the page sent.
+        if not aid.isdigit() or not SHA256.match(sha):
+            fail(request, 'a selection was incomplete; nothing was sent for it')
+            continue
+        if decision == 'allow' and len(input_text(held.get(aid) or {})) > MAX_APPROVAL_INPUT:
             skipped += 1
             continue
         try:

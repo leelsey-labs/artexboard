@@ -1,0 +1,110 @@
+# SPDX-FileCopyrightText: 2026 Leelsey
+# SPDX-License-Identifier: MIT
+
+import json
+
+from django.urls import reverse
+
+from runs.services import tool_input_sha256
+from runs.tests.base import open_engagement
+
+from .base import PASSWORD, ConsoleTestCase
+from .test_intercept import CONFIRM, DENY
+
+TASK = {'id': '77', 'name': 'x', 'description': '', 'status': 'running', 'turbo': False, 'target_gate': True,
+        'pinned': False, 'created_unix': 1, 'findings': {}, 'tokens': {}}
+
+
+class ScopeTests(ConsoleTestCase):
+    def test_root_domain_is_checked_as_artex_stores_it(self):
+        self.active_run()
+        open_engagement('acme', scope=[{'kind': 'domain', 'value': 'app.example.test'}])
+        seen = self.stub('POST /api/tasks/42/scope', {'id': 1})
+        self.client.post(self.url('scope_add', '42'), {'kind': 'root_domain', 'value': 'app.example.test'})
+        self.assertEqual(seen, [])  # ARTEX would keep example.test
+        self.client.post(self.url('scope_add', '42'), {'kind': 'subdomain', 'value': 'app.example.test'})
+        self.assertEqual(seen, [{'kind': 'subdomain', 'value': 'app.example.test'}])
+
+    def test_scope_rows_show_artex_fields(self):
+        self.stub('GET /api/tasks/77', TASK)
+        for route, body in (('goals', {'goals': []}), ('constraints', {'constraints': []}),
+                            ('scope', {'scope': [{'id': 1, 'kind': 'root_domain', 'domain': 'lab.test'},
+                                                 {'id': 2, 'kind': 'cidr', 'net': '10.0.0.0/24'}], 'egress': []}),
+                            ('intercept-rules', {'rules': []})):
+            self.stub(f'GET /api/tasks/77/{route}', body)
+        self.stub('GET /api/exploration/intents', {'items': []})
+        r = self.client.get(self.url('task', '77'))
+        self.assertContains(r, 'lab.test')
+        self.assertContains(r, '10.0.0.0/24')
+
+
+class ArchiveTests(ConsoleTestCase):
+    def test_a_run_tasks_archive_is_not_deleted(self):
+        self.active_run()
+        self.stub('GET /api/task-archives/5', {'id': 5, 'task_id': 42})
+        self.stub('GET /api/task-archives/6', {'id': 6, 'task_id': 77})
+        seen = self.stub('POST /api/task-archives/delete/batch', {'results': []})
+        self.client.post(self.url('archive_bulk'), {'action': 'delete', 'pk': ['5']})
+        self.assertEqual(seen, [])
+        self.client.post(self.url('archive_bulk'), {'action': 'delete', 'pk': ['6']})
+        self.assertEqual(seen, [{'archive_ids': [6]}])
+
+
+class BulkTests(ConsoleTestCase):
+    def test_resume_planning_goes_task_by_task_and_reports_failures(self):
+        one = self.stub('POST /api/tasks/77/control', {'ok': True})
+        two = self.stub('POST /api/tasks/78/control', {'error': 'not running'}, status=400)
+        r = self.client.post(self.url('task_bulk'), {'action': 'resume_planning', 'pk': ['77', '78']}, follow=True)
+        self.assertEqual((one, len(two)), ([{'action': 'resume_planning'}], 1))
+        self.assertContains(r, '1 of 2 failed')
+        self.assertContains(r, 'Resumed planning for 1 task(s).')
+
+    def test_batch_limit_is_artexs(self):
+        seen = self.stub('POST /api/tasks/control/batch', {'items': []})
+        self.client.post(self.url('task_bulk'), {'action': 'pause', 'pk': [str(i) for i in range(1, 102)]})
+        self.assertEqual(seen, [])
+
+    def test_intent_filter_with_a_slash_does_not_break_the_page(self):
+        self.stub('GET /api/tasks/77', TASK)
+        self.assertEqual(self.client.get(self.url('task_sessions', '77') + '?intent=a/b').status_code, 200)
+
+    def test_accepted_chat_says_so(self):
+        self.stub('POST /api/chat', {'status': 'accepted', 'mode': 'llm'}, status=202)
+        r = self.client.post(self.url('task_chat', '77'), {'message': 'hi'}, follow=True)
+        self.assertContains(r, 'its reply appears in the transcript')
+
+    def test_empty_name_is_refused_here(self):
+        seen = self.stub('PATCH /api/tasks/77', {})
+        self.client.post(self.url('task_do', '77', 'rename'), {'name': ''})
+        self.assertEqual(seen, [])
+
+
+class ApprovalTests(ConsoleTestCase):
+    def test_bulk_allow_needs_the_hash_and_checks_length_itself(self):
+        long = {'id': 9, 'task_id': '42', 'tool_name': 'Bash', 'tool_input': {'command': 'x' * 70000}}
+        short = {'id': 8, 'task_id': '42', 'tool_name': 'Bash', 'tool_input': {'command': 'id'}}
+        self.stub('GET /api/intercept/pending', {'pending': [long, short]})
+        nine = self.stub('POST /api/intercept/pending/9/decide', {'ok': True})
+        eight = self.stub('POST /api/intercept/pending/8/decide', {'ok': True})
+        self.client.post(reverse('runs:approvals_bulk'), {'decision': 'allow', 'pick': [
+            f'9:{tool_input_sha256(long)}', '8']})
+        self.assertEqual((nine, eight), ([], []))
+
+    def test_changing_what_a_deny_rule_matches_is_a_guardrail_change(self):
+        self.stub('GET /api/intercept/rules', {'rules': [DENY]})
+        seen = self.stub('PUT /api/intercept/rules/5', {'id': 5})
+        body = {**{k: str(v) for k, v in DENY.items() if k != 'id'}, 'enabled': 'on', 'match_type': 'regex',
+                'timeout_enabled': ''}
+        self.client.post(reverse('console:rule_edit', args=['5']), body)
+        self.assertEqual(seen, [])
+        self.client.post(reverse('console:rule_edit', args=['5']), {**body, **CONFIRM})
+        self.assertEqual(len(seen), 1)
+        self.client.post(reverse('console:rule_edit', args=['5']), {**body, 'match_type': 'string',
+                                                                    'name': 'renamed'})
+        self.assertEqual(len(seen), 2)  # a new name alone is an ordinary change
+
+    def test_a_bad_exemption_port_is_a_message(self):
+        self.stub('GET /api/target-gate/exemptions', {'exemptions': []})
+        r = self.client.post(reverse('console:exemptions'), {'data': json.dumps([{'host': 'a.test', 'port': 'x'}]),
+                                                             'reason': 'r', 'current_password': PASSWORD})
+        self.assertLess(r.status_code, 500)

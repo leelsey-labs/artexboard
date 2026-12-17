@@ -35,13 +35,19 @@ class ChatForm(Plain):
     message = text_field('Message', 20000, rows=4, help_text='Sent to the task’s main agent.')
 
 
+
+def _intent(request):
+    """The ?intent= filter: an intent id, or nothing."""
+    value = request.GET.get('intent') or ''
+    return value if value.isdigit() and len(value) <= 19 else ''
+
 @member
 def sessions(request, task_id):
     need(request, VIEW)
     task, error = live(lambda: svc.task(task_id))
     return render(request, 'console/tasks/sessions.html', {
         'title': f'Sessions of task {task_id}', 'task_id': task_id, 'error': error,
-        'name': line(str((task or {}).get('name') or ''), 200), 'intent': request.GET.get('intent') or '',
+        'name': line(str((task or {}).get('name') or ''), 200), 'intent': _intent(request),
         'feed': reverse('console:task_activity', args=[task_id]),
         'chat_form': ChatForm() if may(request, 'use_chat') else None}, 'tasks')
 
@@ -54,7 +60,7 @@ def feed(request, task_id):
         since = max(0, int(request.GET.get('since') or 0))
     except ValueError:
         since = 0
-    intent = request.GET.get('intent') or None
+    intent = _intent(request) or None
     r, error = live(lambda: svc.activity(task_id, since, intent))
     if error:
         return JsonResponse({'error': error}, status=502)
@@ -73,7 +79,8 @@ def chat(request, task_id):
         messages.error(request, 'Write a message.')
         return redirect(back)
     return act(request, lambda who: svc.chat(who, task_id, form.cleaned_data['message']),
-               lambda r: 'The main agent replied: ' + line(str((r or {}).get('reply') or ''), 400), back)
+               lambda r: ('The main agent replied: ' + line(str(r['reply']), 400)) if isinstance(r, dict) and r.get('reply')
+               else 'Sent to the main agent; its reply appears in the transcript.', back)
 
 
 @member

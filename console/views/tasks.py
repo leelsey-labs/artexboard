@@ -70,11 +70,16 @@ def bulk(request):
         if action == 'category':
             return svc.set_category(who, picked, request.POST.get('category_id') or None)
         return svc.control(who, picked, action)
-    return act(request, apply, f'{BULK[action]} {len(picked)} task(s).', reverse('console:tasks'))
+    def done(result):
+        errors = svc.batch_errors(result)
+        if errors:
+            messages.warning(request, f'{len(errors)} of {len(picked)} failed: ' + '; '.join(errors[:10]))
+        return f'{BULK[action]} {len(picked) - len(errors)} task(s).'
+    return act(request, apply, done, reverse('console:tasks'))
 
 
 class NameForm(Plain):
-    name = text_field('Name', svc.MAX_NAME, required=False)
+    name = text_field('Name', svc.MAX_NAME)
 
 
 class GoalForm(Plain):
@@ -123,7 +128,9 @@ def detail(request, task_id):
     t = tidy(data['task'], 400)
     return render(request, 'console/tasks/detail.html', {
         'title': t.get('name') or f'Task {task_id}', 'task_id': task_id, 'task': t, 'goals': goals,
-        'constraints': constraints, 'scope': tidy(scope.get('scope') or [], 200),
+        'constraints': constraints, 'scope': [{**s, 'shown': s.get('domain') or s.get('net') or s.get('value')
+                                                or s.get('company_name') or ''}
+                                               for s in tidy(scope.get('scope') or [], 200) if isinstance(s, dict)],
         'egress': tidy(scope.get('egress') or [], 200), 'rules': tidy(data['rules'], 300),
         'intents': tidy(data['intents'], 200), 'run': svc.owner(task_id),
         'can_manage': may(request, 'manage_tasks'), 'can_weaken': may(request, 'weaken_guardrail'),

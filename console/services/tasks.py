@@ -14,11 +14,12 @@ from ..gate import ident, read, weaken, write
 
 MAX_TEXT = 4000
 MAX_NAME = 200
-MAX_BATCH = 200
+MAX_BATCH = 100  # ARTEX's own limit for control, category and archive batches
 CONTROL = ('pause', 'resume', 'resume_planning')
+BATCH_CONTROL = ('pause', 'resume')  # what ARTEX's batch endpoint accepts
 INTENT_ACTIONS = ('pause', 'resume', 'cancel')
 CONSTRAINT_KINDS = ('allow', 'deny')
-SCOPE_KINDS = ('root_domain', 'subdomain', 'ip', 'cidr', 'url', 'keyword')
+SCOPE_KINDS = ('root_domain', 'subdomain', 'ip', 'cidr', 'keyword')
 RULE_KINDS = ('exact_domain', 'exact_ip', 'exact_url', 'domain_suffix', 'fuzzy_domain', 'fuzzy_ip', 'fuzzy_url',
               'cidr')
 DELETE_OPTIONS = ('delete_assets', 'delete_traffic', 'delete_files', 'delete_findings', 'delete_llm_records')
@@ -91,7 +92,7 @@ def archives(q='', state='', page=1, client=None):
 # Task metadata and control.
 
 def rename(actor, task_id, name, client=None):
-    name = text(name, 'the name', MAX_NAME, required=False)
+    name = text(name, 'the name', MAX_NAME, required=True)
     if run := owner(task_id):
         raise ArtexError(f'task {task_id} belongs to run {run.key}; the board matches it by name, so it is not '
                          'renamed')
@@ -133,9 +134,30 @@ def control(actor, task_ids, action, client=None):
     if len(task_ids) == 1:
         return write(actor, f'task.{action}', task_ids[0], {},
                      lambda c: c.call('POST', _seg(task_ids[0], 'control'), body={'action': action}), client)
+    if action not in BATCH_CONTROL:
+        def each(c):
+            items = []
+            for t in task_ids:
+                try:
+                    c.call('POST', _seg(t, 'control'), body={'action': action})
+                    items.append({'id': t})
+                except ArtexError as exc:
+                    items.append({'id': t, 'error': str(exc)})
+            return {'items': items}
+        return write(actor, f'task.batch.{action}', ','.join(task_ids), {'count': len(task_ids)}, each, client)
     return write(actor, f'task.batch.{action}', ','.join(task_ids), {'count': len(task_ids)},
                  lambda c: c.call('POST', ['tasks', 'control', 'batch'],
                                   body={'task_ids': task_ids, 'action': action}), client)
+
+
+def batch_errors(result):
+    """'id: error' for each item a batch reply says failed; ARTEX answers 200 even when some do."""
+    out = []
+    for key in ('items', 'results'):
+        for item in (result or {}).get(key) or [] if isinstance(result, dict) else []:
+            if isinstance(item, dict) and item.get('error'):
+                out.append(f"{item.get('id') or item.get('task_id') or '?'}: {item.get('error')}")
+    return out
 
 
 def set_category(actor, task_ids, category_id, client=None):
@@ -153,10 +175,17 @@ def archive(actor, task_ids, client=None):
 
 
 def archive_action(actor, action, archive_ids, client=None):
-    """restore or delete stored archives."""
+    """restore or delete stored archives. The archive of a task a board run owns holds that run's evidence, so it
+    is not deleted from here."""
     if action not in ('restore', 'delete'):
         raise ArtexError(f'unknown action {action!r}')
     numbers = [int(i) for i in ids(archive_ids)]
+    if action == 'delete':
+        for n in numbers:
+            item = read(lambda c, n=n: c.call('GET', ['task-archives', str(n)]), client) or {}
+            if run := owner(item.get('task_id')):
+                raise ArtexError(f'archive {n} holds task {item.get("task_id")} of run {run.key}, whose evidence '
+                                 'it keeps; it cannot be deleted from here')
     return write(actor, f'task.archive.{action}', ','.join(map(str, numbers)), {'count': len(numbers)},
                  lambda c: c.call('POST', ['task-archives', action, 'batch'], body={'archive_ids': numbers}), client)
 

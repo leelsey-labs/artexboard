@@ -63,16 +63,21 @@ def history(page=1, status='', source='', decided_by='', task_id='', client=None
 
 # Approval rules.
 
+# Fields of a rule that do not change what it matches or how it ranks, and fields ARTEX keeps for itself.
+RULE_COSMETIC = {'id', 'name', 'message', 'description', 'note', 'created_at', 'updated_at', 'hit_count', 'last_hit_at'}
+
 def rule_loosens(new, old=None):
-    """A rule loosens approval when it allows, when it lets a timeout allow, or when a deny or ask rule stops
-    applying (deleted or disabled)."""
+    """A rule loosens approval when it allows, when it lets a timeout allow, or when a deny or ask rule may stop
+    applying: deleted, disabled, or changed in anything that decides what it matches or whether it wins (pattern,
+    match type and target, tool, priority and the like). Only its name and notes may change freely."""
     if new is None:
         return bool(old) and old.get('enabled') and old.get('action') in ('deny', 'ask')
     if new.get('enabled') and (new.get('action') == 'allow' or
                                (new.get('timeout_enabled') and new.get('timeout_action') == 'allow')):
         return True
-    return bool(old) and old.get('enabled') and old.get('action') in ('deny', 'ask') and (
-        not new.get('enabled') or new.get('action') == 'allow' or new.get('pattern') != old.get('pattern'))
+    if not (old and old.get('enabled') and old.get('action') in ('deny', 'ask')):
+        return False
+    return any(new.get(k) != old.get(k) for k in (set(new) | set(old)) - RULE_COSMETIC)
 
 
 def _rule(rule_id, client):
@@ -162,7 +167,15 @@ def set_tools(actor, tools, reason='', client=None):
 # Target gate exemptions: hosts any task reaches without approval.
 
 def _pairs(rows):
-    return {(str(r.get('host') or '').lower(), int(r.get('port') or 0)) for r in rows if isinstance(r, dict)}
+    out = set()
+    for r in rows:
+        if not isinstance(r, dict):
+            raise ArtexError('each exemption is an object {host, port, note}')
+        port = r.get('port') or 0
+        if type(port) is not int or not 0 <= port <= 65535:
+            raise ArtexError(f'exemption port {port!r} must be a whole number from 0 to 65535')
+        out.add((str(r.get('host') or '').lower(), port))
+    return out
 
 
 def set_exemptions(actor, rows, reason='', client=None):

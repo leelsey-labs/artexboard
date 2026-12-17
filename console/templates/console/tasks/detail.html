@@ -57,7 +57,7 @@
 
 <section class="card">
   <h2>Scope</h2>
-  <ul class="items">{% for s in scope %}<li>{{ s.kind }} <span class="id">{{ s.value }}</span>{% if s.reason %} <span class="muted small">{{ s.reason }}</span>{% endif %}{% if can_manage %} <form method="post" action="{% url 'console:task_do' task_id 'scope-delete' %}" class="inline-form" data-confirm="Remove this scope row?">{% csrf_token %}<input type="hidden" name="id" value="{{ s.id }}"><button class="link small">Remove</button></form>{% endif %}</li>
+  <ul class="items">{% for s in scope %}<li>{{ s.kind }} <span class="id">{{ s.shown }}</span>{% if s.reason %} <span class="muted small">{{ s.reason }}</span>{% endif %}{% if can_manage %} <form method="post" action="{% url 'console:task_do' task_id 'scope-delete' %}" class="inline-form" data-confirm="Remove this scope row?">{% csrf_token %}<input type="hidden" name="id" value="{{ s.id }}"><button class="link small">Remove</button></form>{% endif %}</li>
   {% empty %}<li class="muted">Only the targets the task was created with.</li>{% endfor %}</ul>
   {% if egress %}<p class="muted small">Sandbox egress: {% for e in egress %}{{ e.kind }} {{ e.value }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   {% if can_manage %}<a class="btn light small" href="{% url 'console:scope_add' task_id %}">Add a scope row…</a>{% endif %}

@@ -8,6 +8,7 @@ from django import forms
 from django.http import Http404
 from django.urls import reverse
 
+from artex.client import ArtexError
 from core.access import member, need
 
 from ..forms import JSONForm, Plain, as_json, text_field
@@ -155,11 +156,18 @@ def tools_edit(request):
                  'A JSON list of tool names. Calls to a tool left off the list run without approval.')
 
 
+def _exemptions_loosen(new, old):
+    try:
+        return bool(svc._pairs(new) - svc._pairs(old or []))
+    except ArtexError:
+        return True  # unreadable rows are refused when sent; never treat them as harmless
+
+
 @member
 def exemptions_edit(request):
     return _json(request, 'Target gate exemptions', list, lambda: svc.exemptions().get('exemptions') or [],
                  svc.set_exemptions,
-                 lambda new, old: bool(svc._pairs(new) - svc._pairs(old or [])),
+                 _exemptions_loosen,
                  'A JSON list of {"host", "port", "note"}. Every task reaches these without approval.')
 
 
