@@ -46,6 +46,19 @@ class IndexTests(ConsoleTestCase):
         self.assertContains(r, '0.7.2')
         self.assertContains(r, 'without the target gate')
 
+    def test_index_shows_token_use_by_profile_and_day(self):
+        self.stub('GET /api/stats', {})
+        self.stub('GET /api/target-gate/posture', {})
+        self.stub('GET /api/tokens/usage', {
+            'by_profile': [{'profile_name': 'claude<b>', 'calls': 4, 'input_tokens': 100, 'output_tokens': 20,
+                            'cost_eur': 1.5}],
+            'daily': [{'profile_name': 'a', 'date': '2026-12-16', 'input_tokens': 60, 'output_tokens': 10},
+                      {'profile_name': 'b', 'date': '2026-12-16', 'input_tokens': 40, 'output_tokens': 10}]})
+        r = self.client.get(self.url('index'))
+        self.assertContains(r, 'claude&lt;b&gt;')
+        self.assertContains(r, 'about €1.5')
+        self.assertContains(r, '100 in, 20 out')
+
     def test_needs_view_permission(self):
         self.user()
         self.assertEqual(self.client.get(self.url('index')).status_code, 403)

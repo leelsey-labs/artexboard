@@ -8,8 +8,11 @@ ARTEX is used unmodified and pinned to a version. artexboard never imports its c
 
 - **Runs**: renders a check profile, records the run, creates the ARTEX task exactly once and registers its scope. A reply lost to a timeout or crash is reconciled by looking the task up by its unique name, not by creating another.
 - **Ingest**: copies task state, the live view, goals, `ask_operator` questions, findings (every revision), retests and evidence exports into the database.
-- **Operation**: approvals, operator answers, pause/resume, time extension and stop, all audited.
-- **Reports**: Markdown, HTML and JSON from a fixed data snapshot, with a quality gate for final reports, human triage (CVSS v3.1, CWE, OWASP) and comparison with an earlier run.
+- **Operation**: approvals (one by one or in bulk, each pinned to the input shown), operator answers, pause/resume, time extension and stop, all audited.
+- **Findings work**: retest, deepen or change a finding's status in ARTEX, see its lineage across runs, set fix dates and follow an engagement's trend run by run.
+- **Run controls**: logins for the target, coverage with audited waivers (incomplete coverage blocks a final report) and a token budget per check profile that the daemon enforces by pausing the task.
+- **Console**: everything ARTEX's own interface offers — tasks, sessions and chat, approval rules and the judge, traffic and replay, assets and companies, the workspace, LLM and command records, agents, tools, MCP servers, skills, notifications, chat bridges, settings, conversations and token use — read live from ARTEX and changed through the same version gate and audit log.
+- **Reports**: Markdown, HTML and JSON from a fixed data snapshot, with an executive summary, engagement details, coverage, overdue fixes and recorded traffic (HAR), a choice of template, a print layout, a quality gate for final reports, human triage (CVSS v3.1, CWE, OWASP) and comparison with an earlier run.
 - **Search**: BM25 over past findings of one engagement, with a context mode for language models.
 - **Scheduler**: cron schedules, a daemon that keeps runs synced, and Prometheus metrics for loopback clients or staff.
 - **LLM settings**: ARTEX's LLM profiles, read live from ARTEX: add, change, test, activate and delete them, turn failover on or off and clear a failing profile. A check profile can pin the LLMs its runs use, and each run shows the model in use and its token use by model.
@@ -27,7 +30,9 @@ ARTEX is used unmodified and pinned to a version. artexboard never imports its c
 - **Engagement separation.** Every run belongs to one engagement. Search never crosses engagements and a report refuses a baseline from another one.
 - **LLM keys stay in ARTEX.** An API key typed on the LLM page goes straight to ARTEX, which stores it encrypted; artexboard keeps no copy and shows only ARTEX's hint (the last four characters). It is kept out of the database, the session, the audit log (which records only whether a key was replaced) and error reports, and removed from any ARTEX error that quotes it. Saving a profile sends back every field ARTEX reported, so a proxy, custom headers, prices or retry overrides set in ARTEX are kept.
 - **Failover crosses providers.** With failover on, ARTEX moves a task to the next profile when a provider fails or refuses on safety or content grounds, so a refused request can reach another provider. A check profile that pins its LLMs keeps its runs on those providers while *Also from pinned profiles* stays off. A pinned name ARTEX does not have stops the run before its task is created.
-- **Roles.** Django permissions: `start_run`, `control_run`, `decide_approval`, `answer_question`, `publish_report`, `manage_llm`, `manage_connection`, plus the model view/change permissions (finding triage needs `change_finding`). Give viewers only the view permissions.
+- **Loosening a guardrail asks twice.** Turning turbo on or the target gate off, always-allow, a judge that allows on failure or timeout, removing tools from approval, deleting a time limit, target-gate exemptions, allow rules and rule timeouts that allow, an ungated conversation, enabling a chat bridge, an agent's interactive shell or web search, and company scope outside every open engagement need `console.weaken_guardrail`, a written reason and the user's password, and are recorded as `guardrail.*`. The same change that tightens goes through directly.
+- **Raw data is a separate right.** Raw traffic, LLM prompts and replies, workspace files and HAR captures need `console.view_raw`, and every reading or download is recorded as `raw.*`. Stored asset logins are always masked. Replay (`console.replay_traffic`) is sent only to hosts an open, authorised engagement covers; workspace changes need `console.write_workspace`. ARTEX's own secrets (API keys, proxy passwords, tokens) stay write-only.
+- **Roles.** Django permissions: `start_run`, `control_run`, `decide_approval`, `answer_question`, `publish_report`, `manage_llm`, `manage_connection`, plus the model view/change permissions (finding triage needs `change_finding`). The console adds `view_console`, `manage_tasks`, `use_chat`, `manage_intercept`, `manage_traffic`, `manage_assets`, `manage_system`, `view_raw`, `replay_traffic`, `write_workspace` and `weaken_guardrail`. Give viewers only the view permissions.
 - **Untrusted text stays inert.** Everything ARTEX reports was written from target-controlled data. The pages and terminal output escape it and strip control and bidi characters; Markdown puts it in code spans and fences longer than any backtick run inside; HTML escapes it and carries a strict Content-Security-Policy; search context wraps it in blocks marked with a random nonce.
 - **One writer per run.** Submission and answers take a short per-run lease instead of holding a database lock while ARTEX responds, so other work is never blocked. A second writer is refused at once; a crashed holder's lease expires after ten minutes.
 - **Session handling.** Redirects are never followed, so the session token cannot leave the configured origin. Plain `http` is accepted only for loopback addresses unless you opt in explicitly.
@@ -79,6 +84,7 @@ Sign in at `/login/`. Every page needs an active staff account; the menu shows t
 - **Runs** (`/runs/`): *Start a run*, *Approvals*, filters, bulk actions (sync, finish submission, pause, resume). Each run's page has its actions (sync, finish submission, pause or resume, extend, stop, publish), the tool calls held for its task with *Allow* and *Deny*, findings by severity, questions, goals, reports and scope; pausing or resuming syncs the run so the page shows its new state. The run and approvals pages check themselves every 30 seconds and offer a reload when what they show has changed, rather than moving their buttons.
 - **Questions** (`/questions/`): answer an open `ask_operator` question. Only a hash and the length of the answer are kept.
 - **Findings** (`/findings/`): revisions, evidence packages with verification status, and *Triage* (CVSS v3.1 vector, CWE, OWASP, exclusion, note).
+- **Console** (`/console/`): ARTEX's own state and settings, read live, with token use per profile and per day. *Tasks* (batch control, settings, goals, scope, rules, intents, archives, sessions with a polled transcript and chat), *Approvals* (rules, judge, tools, exemptions, asset blocklist, history), *Conversations*, *Data* (traffic and replay, traffic rules and hooks, assets, companies, workspace, commands, LLM records, ARTEX's log) and *System* (agents and triggers, tools, MCP, skills, notifications and deliveries, chat bridges, proxy pool, task templates, settings, ScopeSentry sync, shared browser status). A task that belongs to a run is changed only within its engagement and cannot be renamed or deleted here.
 - **Reports** (`/reports/`): download links; files are checked against their recorded SHA-256 before they are served.
 - **LLM profiles** (`/llm/`): the profiles in failover order with their health, *Test* (one short request, billed by the provider), *Make active*, *Clear failures*, *Change*, *Delete* and the failover switches. Needs `view_profile` to read and `manage_llm` to change. Proxies and custom headers are still set in ARTEX.
 - **ARTEX connection** (`/artex/`): the address, whether ARTEX has a password and the board has it, and the allowed versions. *Set up ARTEX* takes the one-time setup token from a new ARTEX's log (`docker compose logs artex | grep "Setup token"`) and sets its password, one the board makes unless you enter your own. *Allow* a running version only after its responses match the board's spec. The password is kept in `data/artex-secret.json` (mode 600, never in the database or the audit log) and is only sent to the address it was saved for; a new address needs the password again (enter it with the address) and starts with no allowed versions. Needs `view_connection` to read and `manage_connection` to change. Starting ARTEX stays on its host.
@@ -113,7 +119,7 @@ A schedule runs one profile against one target on a five-field cron expression i
 
 ## Report templates
 
-Every report uses the built-in template in [reports/report_templates](reports/report_templates): Markdown and HTML as Django templates, plus JSON of the same data. When editing it, remember that HTML is always autoescaped (`|safe`, `|safeseq` and `{% autoescape %}` are refused), that untrusted text in Markdown must go through `code` (inline) or `fenced` (block), and that a variable the report data does not have is an error, not an empty string. The renderer also accepts another template directory (`template.json` with `{"id": ..., "version": ...}`, `report.md`, `report.html`) through `reports.publish.publish(template_dir=...)`; the pages do not offer a choice of template yet.
+Every report uses the built-in template in [reports/report_templates](reports/report_templates): Markdown and HTML as Django templates, plus JSON of the same data. When editing it, remember that HTML is always autoescaped (`|safe`, `|safeseq` and `{% autoescape %}` are refused), that untrusted text in Markdown must go through `code` (inline) or `fenced` (block), and that a variable the report data does not have is an error, not an empty string. The renderer also accepts another template directory (`template.json` with `{"id": ..., "version": ...}`, `report.md`, `report.html`) through `reports.publish.publish(template_dir=...)`. Templates placed in `data/report_templates/<name>/` are offered on the publish page.
 
 ## Data layout
 
@@ -124,6 +130,8 @@ data/
   daemon-state.json               daemon gate state and counters for /metrics
   notified.json                   what was waiting at the last notification
   evidence/<sha256>.zip           evidence packages, content-addressed
+  evidence/<sha256>.har           recorded traffic captures, content-addressed
+  report_templates/<name>/        extra report templates
   reports/<run-key>/<report-id>/  rendered reports and manifest
 ```
 
@@ -133,7 +141,8 @@ Files are private to the user (`0600`, directories `0700`) and written atomicall
 
 - **PDF and DOCX.** Print the HTML report to PDF; no external renderer is bundled.
 - **Embeddings and a vector database.** Search is lexical (BM25) and needs no model provider or database.
-- **Server-sent events.** Ingest polls with an activity cursor, which survives restarts.
+- **Server-sent events.** Ingest and the console's transcripts poll with an activity cursor, which survives restarts.
+- **Driving the shared browser.** The console shows its status only.
 
 ## Layout
 
@@ -149,6 +158,8 @@ search/      BM25 search and the search page
 scheduler/   cron, schedules, daemon, metrics, notifications
 deploy/      systemd units for the daemon
 llm/         ARTEX LLM profiles and failover (no tables of its own)
+engagements/ engagements, authorisation, scope policy and trends
+console/     ARTEX's own features: tasks, approvals, data, system and conversations, read live
 ```
 
 `artex/contract.json` is converted from `artex-research/analysis/spec/artex-board-control.openapi.yaml`; the `llm` paths were added here from the same ARTEX commit.
