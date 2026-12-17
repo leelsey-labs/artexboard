@@ -332,3 +332,9 @@ class WorkspaceRoundFiveTests(ConsoleTestCase):
             self.client.post(self.url('workspace_delete'), {'path': path})
         self.client.post(self.url('workspace_delete'), {'path': 'spill/tasks/77'})
         self.assertEqual([d['path'] for d in self.deleted], ['spill/tasks/77'])
+
+    def test_names_that_fold_to_another_are_refused_everywhere(self):
+        read = self.stub('GET /api/workspace/read', {'path': 'x', 'content': ''})
+        self.client.get(self.url('workspace_edit'), {'path': 'tranſcripts/s.jsonl'})
+        self.client.post(self.url('workspace_delete'), {'path': 'ﬁles/a'})
+        self.assertEqual((read, self.deleted), ([], []))
