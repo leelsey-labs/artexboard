@@ -1,0 +1,12 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Conversations</h1><p class="subtitle">Chats with an ARTEX agent outside any task. Their tool calls are still held for approval.</p></div>
+  {% if can_chat %}<div class="actions"><a class="btn" href="{% url 'console:conversation_start' %}">Start one</a></div>{% endif %}</div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the conversations: {{ error }}</p>{% endif %}
+<section class="card"><ul class="items">{% for c in rows %}<li><a href="{% url 'console:conversation' c.id %}">{{ c.title|default:"Untitled" }}</a> <span class="muted small">{{ c.agent_key }} · {{ c.updated_at|default:c.created_at }}</span>{% if not c.target_gate %} {{ "no target gate"|badge:"amber" }}{% endif %}{% if c.running %} {{ "running"|badge:"green" }}{% endif %}</li>{% empty %}<li class="muted">None.</li>{% endfor %}</ul></section>
+{% endblock %}

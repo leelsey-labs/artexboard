@@ -1,0 +1,14 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>{{ title }}</h1><p class="subtitle">Secrets show as set or masked; the board never reads them in clear.</p></div>
+  {% if can_manage %}<div class="actions"><a class="btn" href="?edit=1">Edit</a></div>{% endif %}</div>
+{% include "console/nav.html" %}
+<p class="list-inline small"><a href="{% url 'console:setting' 'general' %}">General</a> · <a href="{% url 'console:setting' 'dnslog' %}">DNSLog</a> · <a href="{% url 'console:setting' 'ssrf' %}">SSRF verification</a></p>
+{% if error %}<p class="form-errors" role="alert">Could not read the settings: {{ error }}</p>{% endif %}
+<section class="card"><pre class="text">{{ body }}</pre></section>
+{% if can_manage and key == 'general' %}<section class="card"><h2>Checks</h2><div class="actions wrap">{% for t in tests %}<form method="post" action="{% url 'console:system_test' t %}">{% csrf_token %}<button class="btn light small">{{ t }}</button></form>{% endfor %}</div></section>{% endif %}
+{% endblock %}

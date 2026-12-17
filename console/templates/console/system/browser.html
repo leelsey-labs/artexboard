@@ -1,0 +1,12 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% block body_attrs %} data-refresh="15"{% endblock %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Shared browser</h1><p class="subtitle">Status only. The board does not drive the agents’ browser.</p></div></div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the browser status: {{ error }}</p>{% endif %}
+<section class="card" data-live id="browser"><pre class="text">{{ body }}</pre></section>
+{% endblock %}

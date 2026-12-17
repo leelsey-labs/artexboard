@@ -3,7 +3,7 @@
 
 from django.urls import path
 
-from .views import archives, assets, index, intercept, records, sessions, tasks, traffic, traffic_rules, workspace
+from .views import archives, assets, conversations, index, intercept, records, sessions, system, tasks, traffic, traffic_rules, workspace
 
 app_name = 'console'
 
@@ -57,6 +57,34 @@ urlpatterns = [
     path('records/llm/task/<str:task_id>/delete/', records.llm_delete, name='llm_delete'),
     path('records/commands/', records.commands, name='commands'),
     path('records/log/', records.logs, name='logs'),
+    path('conversations/', conversations.conversation_list, name='conversations'),
+    path('conversations/start/', conversations.start, name='conversation_start'),
+    path('conversations/<str:conv_id>/', conversations.detail, name='conversation'),
+    path('conversations/<str:conv_id>/feed/', conversations.feed, name='conversation_feed'),
+    path('conversations/<str:conv_id>/send/', conversations.send, name='conversation_send'),
+    path('conversations/<str:conv_id>/stop/', conversations.stop, name='conversation_stop'),
+    path('conversations/<str:conv_id>/gate/<slug:state>/', conversations.gate, name='conversation_gate'),
+    path('conversations/<str:conv_id>/rename/', conversations.rename, name='conversation_rename'),
+    path('conversations/<str:conv_id>/delete/', conversations.delete, name='conversation_delete'),
+    path('system/', system.index, name='system_index'),
+    path('system/settings/<slug:key>/', system.setting, name='setting'),
+    path('system/test/<slug:key>/', system.run_test, name='system_test'),
+    path('system/agent/<str:key>/', system.agent, name='agent'),
+    path('system/agent/<str:key>/part/<slug:part>/', system.agent_part, name='agent_part'),
+    path('system/agent/<str:key>/reset/<slug:part>/', system.agent_reset, name='agent_reset'),
+    path('system/agent/<str:key>/triggers/add/', system.trigger_edit, name='trigger_add'),
+    path('system/agent/<str:key>/triggers/<str:trigger_id>/', system.trigger_edit, name='trigger_edit'),
+    path('system/agent/<str:key>/triggers/<str:trigger_id>/delete/', system.trigger_delete, name='trigger_delete'),
+    path('system/skills/upload/', system.skill_upload, name='skill_upload'),
+    path('system/deliveries/', system.deliveries, name='deliveries'),
+    path('system/deliveries/<str:delivery_id>/retry/', system.retry, name='delivery_retry'),
+    path('system/sync/', system.sync, name='sync'),
+    path('system/sync/source/', system.sync_source, name='sync_source'),
+    path('system/browser/', system.browser, name='browser'),
+    path('system/<slug:name>/', system.collection, name='system'),
+    path('system/<slug:name>/add/', system.edit, name='system_add'),
+    path('system/<slug:name>/<str:item_id>/', system.edit, name='system_edit'),
+    path('system/<slug:name>/<str:item_id>/<slug:what>/', system.action, name='system_action'),
     path(T, tasks.detail, name='task'),
     path(T + 'do/<slug:action>/', tasks.task_do, name='task_do'),
     path(T + 'goals/<str:goal_id>/waive/', tasks.goal_waive, name='goal_waive'),

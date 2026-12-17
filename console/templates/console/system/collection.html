@@ -1,0 +1,17 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>{{ title }}</h1>{% if spec.note %}<p class="subtitle">{{ spec.note }}</p>{% endif %}</div>
+  {% if can_manage %}<div class="actions">{% if spec.create %}<a class="btn" href="{% url 'console:system_add' name %}">Add</a>{% endif %}{% if spec.upload %}<a class="btn light" href="{% url 'console:skill_upload' %}">Upload…</a>{% endif %}</div>{% endif %}</div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read ARTEX: {{ error }}</p>{% endif %}
+<section class="card"><ul class="items">{% for r in rows %}<li>
+  {% if name == 'agents' %}<a href="{% url 'console:agent' r.id %}">{{ r.label }}</a>{% else %}<strong>{{ r.label }}</strong>{% endif %}
+  {% for k, v in r.fields %} <span class="muted small">{{ k }}</span> {{ v|truncatechars:80 }}{% endfor %}
+  {% if can_manage %}<div class="small">{% if spec.save %}<a href="{% url 'console:system_edit' name r.id %}">Edit</a>{% endif %}{% for a in actions %} · <a href="{% url 'console:system_action' name r.id a %}">{{ a|capfirst }}</a>{% endfor %}{% if spec.delete %} · <a href="{% url 'console:system_action' name r.id 'delete' %}">Delete</a>{% endif %}</div>{% endif %}
+  <details><summary class="small">As ARTEX holds it</summary><pre class="text">{{ r.json }}</pre></details>
+</li>{% empty %}<li class="muted">None.</li>{% endfor %}</ul></section>
+{% endblock %}

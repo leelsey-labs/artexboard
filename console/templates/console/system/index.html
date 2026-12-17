@@ -1,0 +1,12 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>System</h1><p class="subtitle">ARTEX’s own configuration. Changes that loosen a guardrail ask for a reason and your password.</p></div></div>
+{% include "console/nav.html" %}
+<section class="card"><h2>Collections</h2><ul class="items">{% for k, label in collections %}<li><a href="{% url 'console:system' k %}">{{ label }}</a></li>{% endfor %}</ul></section>
+<section class="card"><h2>Settings</h2><ul class="items">{% for k, label in settings %}<li><a href="{% url 'console:setting' k %}">{{ label }}</a></li>{% endfor %}
+  <li><a href="{% url 'console:deliveries' %}">Notification deliveries</a></li><li><a href="{% url 'console:sync' %}">ScopeSentry sync</a></li><li><a href="{% url 'console:browser' %}">Shared browser</a></li></ul></section>
+{% endblock %}

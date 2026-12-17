@@ -1,0 +1,14 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Notification deliveries</h1></div></div>
+{% include "console/nav.html" %}
+<form method="get" class="filters inline-fields"><label for="f-state" class="sr-only">State</label><input id="f-state" name="state" value="{{ state }}" placeholder="State, such as failed"><button class="btn light small">Filter</button></form>
+{% if error %}<p class="form-errors" role="alert">Could not read the deliveries: {{ error }}</p>{% endif %}
+<section class="card"><ul class="items">{% for d in rows %}<li>#{{ d.id }} {{ d.event_kind }} {{ d.state|badge }} <span class="muted small">{{ d.channel_id }} · {{ d.created_at }}{% if d.error %} · {{ d.error|truncatechars:200 }}{% endif %}</span>
+  {% if can_manage and d.state == 'failed' %}<form method="post" action="{% url 'console:delivery_retry' d.id %}" class="inline">{% csrf_token %}<button class="link small">Retry</button></form>{% endif %}</li>{% empty %}<li class="muted">None.</li>{% endfor %}</ul>
+{% if page > 1 or more %}<nav class="pagination">{% if page > 1 %}<a href="?state={{ state|urlencode }}&page={{ page|add:-1 }}">Newer</a>{% endif %} {% if more %}<a href="?state={{ state|urlencode }}&page={{ page|add:1 }}">Older</a>{% endif %}</nav>{% endif %}</section>
+{% endblock %}

@@ -4,5 +4,7 @@
   <a href="{% url 'console:index' %}"{% if section == 'index' %} aria-current="page"{% endif %}>Overview</a>
   <a href="{% url 'console:tasks' %}"{% if section == 'tasks' %} aria-current="page"{% endif %}>Tasks</a>
   <a href="{% url 'console:intercept' %}"{% if section == 'intercept' %} aria-current="page"{% endif %}>Approvals</a>
+  <a href="{% url 'console:conversations' %}"{% if section == 'conversations' %} aria-current="page"{% endif %}>Conversations</a>
   <a href="{% url 'console:traffic' %}"{% if section == 'data' %} aria-current="page"{% endif %}>Data</a>
+  <a href="{% url 'console:system_index' %}"{% if section == 'system' %} aria-current="page"{% endif %}>System</a>
 </nav>

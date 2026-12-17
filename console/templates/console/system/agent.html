@@ -1,0 +1,16 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>{{ agent.name|default:title }}</h1><p class="subtitle">{{ agent.description }}</p></div>
+  {% if can_manage %}<div class="actions"><a class="btn light" href="{% url 'console:system_edit' 'agents' key %}">Configuration</a></div>{% endif %}</div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the agent: {{ error }}</p>{% endif %}
+{% if can_manage %}<section class="card"><h2>Parts</h2><ul class="items">{% for p in parts %}<li><a href="{% url 'console:agent_part' key p %}">Edit {{ p }}</a>{% if p in resets %} · <a class="small" href="{% url 'console:agent_reset' key p %}">Reset…</a>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+<section class="card"><h2>Triggers</h2><p class="muted small">A trigger starts this agent by itself.</p>
+  <ul class="items">{% for t in triggers %}<li>{{ t.kind }}{% if not t.enabled %} {{ "off"|badge }}{% endif %}{% if can_manage %} · <a class="small" href="{% url 'console:trigger_edit' key t.id %}">Edit</a> · <a class="small" href="{% url 'console:trigger_delete' key t.id %}">Delete</a>{% endif %}<details><summary class="small">Details</summary><pre class="text">{{ t.json }}</pre></details></li>{% empty %}<li class="muted">None.</li>{% endfor %}</ul>
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:trigger_add' key %}">Add a trigger</a>{% endif %}</section>
+{% if prompt %}<section class="card"><h2>Prompt</h2><pre class="text">{{ prompt }}</pre></section>{% endif %}
+{% endblock %}

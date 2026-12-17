@@ -1,0 +1,19 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load static ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>{{ title }}</h1><p class="subtitle">{{ conv.agent_key }}{% if conv.target_gate %} · target gate on{% else %} · <strong>no target gate</strong>{% endif %}</p></div>
+  {% if chat_form %}<div class="actions"><a class="btn light" href="{% url 'console:conversation_gate' conv_id conv.target_gate|yesno:'off,on' %}">Turn the gate {{ conv.target_gate|yesno:"off,on" }}…</a><a class="btn light" href="{% url 'console:conversation_rename' conv_id %}">Rename</a><a class="btn light" href="{% url 'console:conversation_delete' conv_id %}">Delete…</a></div>{% endif %}</div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read ARTEX: {{ error }}</p>{% endif %}
+<section class="card">
+  <h2>Transcript <span class="muted small" data-transcript-status aria-live="polite">Loading…</span></h2>
+  <div class="transcript" data-transcript="{{ feed }}" tabindex="0" aria-label="Transcript"></div>
+</section>
+{% if chat_form %}<section class="card"><form method="post" action="{% url 'console:conversation_send' conv_id %}" class="stack">{% csrf_token %}{% with form=chat_form %}{% for field in form.visible_fields %}{% include "partials/field.html" %}{% endfor %}{% endwith %}
+  <div class="actions"><button class="btn">Send</button></div></form>
+  <form method="post" action="{% url 'console:conversation_stop' conv_id %}">{% csrf_token %}<button class="btn light small">Stop the agent</button></form></section>{% endif %}
+<script src="{% static 'console/transcript.js' %}" defer></script>
+{% endblock %}
