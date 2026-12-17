@@ -150,7 +150,7 @@ def active():
         st = p.stat()
     except FileNotFoundError:
         return builtin()
-    key = (str(p), st.st_mtime_ns, st.st_size)
+    key = (str(p), st.st_ino, st.st_mtime_ns, st.st_size, st.st_ctime_ns)
     if _cache.get('key') != key:
         if st.st_size > MAX_FILE_BYTES:
             raise ValueError(f'{p.name} exceeds {MAX_FILE_BYTES} bytes')
