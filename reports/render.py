@@ -20,13 +20,14 @@ from pathlib import Path
 
 from django.conf import settings
 from django.template import Context, Engine, TemplateSyntaxError
-from django.template.defaulttags import CsrfTokenNode, DebugNode, URLNode
+from django.template.defaulttags import CsrfTokenNode, DebugNode, LoremNode, NowNode, URLNode
 from django.template.loader_tags import ExtendsNode, IncludeNode
 
 from runs.models import RUN_KEY
 
 from .models import Report
 from .snapshot import ReportError
+from .templatetags.report_bounds import bound
 
 DEFAULT_ID = 'board-default'
 DEFAULT_VERSION = 1
@@ -36,6 +37,7 @@ REPORT_ID = re.compile(r'^(final|draft)-[0-9a-f]{16}\Z')
 DEFAULT_DIR = Path(__file__).resolve().parent / 'report_templates'
 FILTERS = 'reports.templatetags.report_filters'
 STRICT = 'reports.templatetags.report_strict'
+BOUNDS = 'reports.templatetags.report_bounds'
 FILES = ('report.md', 'report.html', 'report.json')
 
 
@@ -52,12 +54,13 @@ class _Missing(str):
 
 def _engine(autoescape):
     # No loaders and no loadable libraries: a template cannot include files or load other tags.
-    builtins = [FILTERS, STRICT] if autoescape else [FILTERS]
+    builtins = [BOUNDS, FILTERS, STRICT] if autoescape else [BOUNDS, FILTERS]
     return Engine(loaders=[], libraries={}, builtins=builtins, autoescape=autoescape, string_if_invalid=_Missing('%s'))
 
 
-# Tags that read files, settings, the URL map or the request rather than the report data.
-REFUSED_TAGS = (IncludeNode, ExtendsNode, URLNode, DebugNode, CsrfTokenNode)
+# Tags that read files, settings, the URL map, the request or the clock rather than the report data, or make up
+# text, so the same data always renders the same bytes.
+REFUSED_TAGS = (IncludeNode, ExtendsNode, URLNode, DebugNode, CsrfTokenNode, NowNode, LoremNode)
 
 
 class ReportTemplate:
@@ -76,8 +79,9 @@ class ReportTemplate:
             raise ReportError(f'report template {id}: html: {exc}') from exc
         for label, compiled in (('markdown', self.md), ('html', self.html)):
             if any(compiled.nodelist.get_nodes_by_type(t) for t in REFUSED_TAGS):
-                raise ReportError(f'report template {id}: {label}: include, extends, url, debug and csrf_token '
-                                  'are not allowed')
+                raise ReportError(f'report template {id}: {label}: include, extends, url, debug, csrf_token, '
+                                  'now and lorem are not allowed')
+            bound(compiled.nodelist)
 
     @staticmethod
     def content_sha256(md_source, html_source):
@@ -213,7 +217,24 @@ def render(snapshot, template):
         html = template.html.render(Context(ctx(), autoescape=True)).lstrip()
     except Exception as exc:  # a template can fail in any filter or tag; publishing must report it, not crash
         raise ReportError(f'report template {template.name}: {type(exc).__name__}: {exc}') from exc
+    if snapshot.draft:
+        md, html = _marked(md, html)
     return {'report.md': md.encode(), 'report.html': html.encode(), 'report.json': js.encode()}
+
+
+DRAFT_MARK = 'DRAFT: not for release.'
+_BODY = re.compile(r'<body\b[^>]*>', re.IGNORECASE)
+
+
+def _marked(md, html):
+    """A draft says so even when its template does not."""
+    if DRAFT_MARK not in md:
+        md = f'> **{DRAFT_MARK}**\n\n' + md
+    if DRAFT_MARK not in html:
+        note = f'<p><strong>{DRAFT_MARK}</strong></p>'
+        m = _BODY.search(html)
+        html = html[:m.end()] + note + html[m.end():] if m else note + html
+    return md, html
 
 
 def report_dir(run_key, rid, data_dir=None):

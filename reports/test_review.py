@@ -123,3 +123,42 @@ class GroupTests(TempDataMixin, TestCase):
         run.findings.filter(finding_id='1').update(category='uncategorised')
         names = [g['name'] for g in build(run)['categories']]
         self.assertEqual(names.count('Uncategorised'), 1)
+
+
+class TemplateLimitTests(TempDataMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.run = make_run()
+        make_finding(self.run, '1', 'high', 'confirmed', 1, False, name='<img src=x onerror=alert(1)>')
+        self.snap = build(self.run)
+        self.snap.draft = True
+
+    def render_html(self, html, md=MD):
+        return render(self.snap, ReportTemplate('t', 1, md, html))['report.html'].decode()
+
+    def test_stringformat_cannot_carry_report_text_out_unescaped(self):
+        html = self.render_html('{% with fmt="s"|add:findings.0.name %}{{ "x"|stringformat:fmt }}{% endwith %}')
+        self.assertNotIn('<img', html)
+
+    def test_work_and_sizes_are_bounded(self):
+        for html in ('{{ ""|ljust:"3000000000" }}',
+                     '{% for a in "' + 'x' * 900 + '" %}{% for b in "' + 'x' * 900 + '" %}{% for c in "'
+                     + 'x' * 900 + '" %}{% endfor %}{% endfor %}{% endfor %}',
+                     '{% with a="xxxxxxxxxxxxxxxx" %}' + '{% with a=a|add:a %}' * 30 + '{{ a }}' + '{% endwith %}' * 31,
+                     '{{ findings|join:"' + 'y' * 5000 + '"|make_list|join:"' + 'z' * 5000 + '" }}'):
+            with self.subTest(html=html[:40]), self.assertRaises(ReportError):
+                self.render_html(html)
+
+    def test_clock_and_made_up_text_are_refused(self):
+        for html in ('{% now "u" %}', '{% lorem %}', '{{ findings|random }}'):
+            with self.subTest(html=html), self.assertRaises(ReportError):
+                self.render_html(html)
+
+    def test_a_draft_is_marked_even_when_the_template_leaves_it_out(self):
+        files = render(self.snap, ReportTemplate('t', 1, '# Report\n', '<html><body><h1>Report</h1></body></html>'))
+        self.assertTrue(files['report.md'].decode().startswith('> **DRAFT: not for release.**'))
+        self.assertIn('<body><p><strong>DRAFT: not for release.</strong></p><h1>', files['report.html'].decode())
+
+    def test_a_table_before_a_rule_stays_in_its_part(self):
+        md = '## Evidence\n\n| a | b |\n|---|---|\n| 2 | bob |\n---\nMore evidence text.\n'
+        self.assertEqual([s['title'] for s in sections(md)], ['Evidence'])

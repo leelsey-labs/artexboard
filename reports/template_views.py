@@ -50,6 +50,12 @@ class TemplateForm(forms.Form):
         if editing:
             self.fields['id'].disabled = True
 
+    def clean_id(self):
+        tid = self.cleaned_data['id']
+        if tid == 'new' and not self.fields['id'].disabled:
+            raise forms.ValidationError('"new" names the page for a new template; choose another id')
+        return tid
+
     def _upload(self, name):
         f = self.cleaned_data.get(f'{name}_file')
         if not f:
