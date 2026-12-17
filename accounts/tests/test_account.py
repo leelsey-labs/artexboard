@@ -254,3 +254,28 @@ class PasswordResetTests(AccountTestCase):
         self.assertEqual(len(mail.outbox), 0)
         r = self.client.post(reverse('accounts:reset'), {'email': 'nobody@example.test'})
         self.assertContains(r, 'Too many reset requests')
+
+
+class AdminPrivilegeTests(AccountTestCase):
+    def setUp(self):
+        super().setUp()
+        self.settings_override(REQUIRE_2FA=False)
+        from django.contrib.auth.models import Permission
+        self.helper = get_user_model().objects.create_user('helper', 'h@example.test', PASSWORD, is_staff=True)
+        self.helper.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label='auth', codename__in=('change_user', 'view_user')))
+        self.root = get_user_model().objects.create_superuser('root', 'root@example.test', PASSWORD)
+        self.client.force_login(self.helper)
+
+    def test_a_user_helper_cannot_grant_rights_or_touch_a_superuser(self):
+        h = self.helper
+        self.client.post(reverse('admin:auth_user_change', args=[h.pk]), {
+            'username': 'helper', 'is_active': 'on', 'is_staff': 'on', 'is_superuser': 'on',
+            'last_login_0': '', 'last_login_1': '', 'date_joined_0': '2026-01-01', 'date_joined_1': '00:00:00'})
+        h.refresh_from_db()
+        self.assertFalse(h.is_superuser)
+        self.assertEqual(self.client.post(reverse('admin:auth_user_change', args=[self.root.pk]), {
+            'username': 'root2'}).status_code, 403)
+        self.client.post(reverse('admin:auth_user_changelist'),
+                         {'action': 'reset_two_step', '_selected_action': [self.root.pk]})
+        self.assertFalse(self.audit('auth.2fa.reset'))

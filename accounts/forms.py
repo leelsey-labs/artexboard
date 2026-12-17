@@ -29,7 +29,10 @@ class EnrolForm(forms.Form):
 
 class Confirm:
     """Proof that the person at the keyboard is the account holder, before a change to how they sign in: the
-    current password, or a code from their authenticator when the account has no password."""
+    current password, or a code from their authenticator when the account has no password. requires_proof refuses
+    an account with neither; a first authenticator for a single sign-on account is set up without one."""
+
+    requires_proof = False
 
     def __init__(self, user, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -46,6 +49,9 @@ class Confirm:
 
     def clean(self):
         data = super().clean()
+        if self.requires_proof and not ({'current_password', 'current_code'} & set(self.fields)):
+            raise forms.ValidationError('Your account has no password or authenticator to confirm with; set one '
+                                        'up first.')
         if 'current_password' in self.fields and not self.user.check_password(data.get('current_password') or ''):
             raise forms.ValidationError('That is not your current password.')
         if 'current_code' in self.fields and not check_code(self.user, data.get('current_code'), recovery=False):

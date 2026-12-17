@@ -7,6 +7,7 @@ artex-research/analysis/spec/artex-board-control.openapi.yaml (ARTEX 64b5e5de).
 
 Replies are plain dicts. Every text field in them is written by the agent from target-controlled data."""
 
+import http.client
 import json
 import re
 import secrets
@@ -34,6 +35,7 @@ MAX_DOWNLOAD = 256 << 20
 METHODS = ('GET', 'POST', 'PUT', 'PATCH', 'DELETE')
 TOKEN_RENEW_AFTER = 6 * 24 * 3600  # sessions last 7 days with no refresh
 TIMEOUT = 120
+DEADLINE = 600  # seconds for a whole reply body, however slowly it arrives
 FINDING_PAGE = 200  # ARTEX caps limit at 200
 MAX_FINDING_PAGES = 100
 ACTIVITY_PAGE = 500  # a shorter page means the log is drained
@@ -242,21 +244,37 @@ class Client:
         if data is not None:
             req.add_header('Content-Type', ctype)
         if token:
+            if not isinstance(token, str) or has_control(token):
+                raise ArtexError(f'artex: {method} {path}: the session token is malformed')
             req.add_header('Authorization', 'Bearer ' + token)
         try:
             return self._opener.open(req, timeout=self._timeout), path
         except urllib.error.HTTPError as resp:
             return resp, path
-        except (urllib.error.URLError, OSError) as exc:
-            raise ArtexError(f'artex: {method} {path}: {getattr(exc, "reason", exc)}') from None
+        except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError) as exc:
+            raise ArtexError(f'artex: {method} {path}: {line(str(getattr(exc, "reason", exc)), 200)}') from None
 
     @staticmethod
-    def _read(resp, path, limit):
-        with resp:
-            data = resp.read(limit + 1)
-        if len(data) > limit:
-            raise ArtexError(f'artex: {path}: response exceeds {limit} bytes')
-        return data
+    def _chunks(resp, path):
+        """The reply body in pieces, within DEADLINE however slowly it drips; a reply cut off is an ArtexError."""
+        end = time.monotonic() + DEADLINE
+        try:
+            with resp:
+                while chunk := resp.read(1 << 16):
+                    yield chunk
+                    if time.monotonic() > end:
+                        raise ArtexError(f'artex: {path}: the reply took longer than {DEADLINE} s')
+        except (http.client.HTTPException, OSError, ValueError) as exc:
+            raise ArtexError(f'artex: {path}: the reply was cut off: {type(exc).__name__}') from None
+
+    @classmethod
+    def _read(cls, resp, path, limit):
+        data = bytearray()
+        for chunk in cls._chunks(resp, path):
+            data += chunk
+            if len(data) > limit:
+                raise ArtexError(f'artex: {path}: response exceeds {limit} bytes')
+        return bytes(data)
 
     @staticmethod
     def _check(method, path, status, data):
@@ -267,7 +285,7 @@ class Client:
             err = json.loads(data).get('error')
             if isinstance(err, str) and err:
                 msg = line(err, MAX_ERROR_RUNES)
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, RecursionError):
             pass
         raise APIError(method, path, status, msg)
 
@@ -341,8 +359,15 @@ class Client:
             return {}
         try:
             return _no_surrogates(json.loads(data))
-        except ValueError:
+        except (ValueError, RecursionError):
             raise ArtexError(f'artex: decode {method} {path}: not JSON') from None
+
+    def _obj(self, method, segs, query=None, body=None):
+        """_do for an endpoint that answers with a JSON object."""
+        r = self._do(method, segs, query, body)
+        if not isinstance(r, dict):
+            raise ArtexError(f'artex: {method} /api/{"/".join(map(str, segs))}: expected a JSON object')
+        return r
 
     def _stream(self, segs, query, accept, out, limit, headers=None):
         """GET a 2xx body into the binary file out, refusing more than limit bytes. Returns the size. headers, a
@@ -353,12 +378,11 @@ class Client:
         if headers is not None:
             headers.update({k.lower(): v for k, v in resp.headers.items()})
         n = 0
-        with resp:
-            while chunk := resp.read(1 << 16):
-                n += len(chunk)
-                if n > limit:
-                    raise ArtexError(f'artex: {path}: response exceeds {limit} bytes')
-                out.write(chunk)
+        for chunk in self._chunks(resp, path):
+            n += len(chunk)
+            if n > limit:
+                raise ArtexError(f'artex: {path}: response exceeds {limit} bytes')
+            out.write(chunk)
         return n
 
     # API
@@ -366,11 +390,11 @@ class Client:
     def health(self):
         """GET /api/health with the session, so version is present. ARTEX answers an expired session here with 200
         and no version instead of 401, so a missing version forces one fresh login."""
-        h = self._do('GET', ['health'])
+        h = self._obj('GET', ['health'])
         if h.get('version'):
             return h
         self.reset_session()
-        return self._do('GET', ['health'])
+        return self._obj('GET', ['health'])
 
     def get_json(self, segs, query=None):
         """Raw JSON of a read-only endpoint, for contract checks."""
@@ -378,33 +402,33 @@ class Client:
 
     def create_task(self, req):
         check_task_safety(req)
-        return self._do('POST', ['tasks'], body=req)
+        return self._obj('POST', ['tasks'], body=req)
 
     def get_task(self, task_id):
-        return self._do('GET', ['tasks', _id(task_id)])
+        return self._obj('GET', ['tasks', _id(task_id)])
 
     def list_tasks(self):
-        return self._do('GET', ['tasks']).get('tasks') or []
+        return self._obj('GET', ['tasks']).get('tasks') or []
 
     def control(self, task_id, action):
         """Pause or resume. ARTEX has no stop action; see waive_goal."""
         if action not in ('pause', 'resume'):
             raise ArtexError(f'artex: unsupported control action {action!r}')
-        return self._do('POST', ['tasks', _id(task_id), 'control'], body={'action': action})
+        return self._obj('POST', ['tasks', _id(task_id), 'control'], body={'action': action})
 
     def extend(self, task_id, seconds):
         """Add seconds to a bounded task's timeout; 409 for a terminal task or one without a timeout."""
         if not isinstance(seconds, int) or not 1 <= seconds <= MAX_EXTEND_SECONDS:
             raise ArtexError(f'artex: extension must be 1-{MAX_EXTEND_SECONDS} seconds')
-        return self._do('POST', ['tasks', _id(task_id), 'extend'], body={'seconds': seconds})
+        return self._obj('POST', ['tasks', _id(task_id), 'extend'], body={'seconds': seconds})
 
     def list_goals(self, task_id):
-        return self._do('GET', ['tasks', _id(task_id), 'goals']).get('goals') or []
+        return self._obj('GET', ['tasks', _id(task_id), 'goals']).get('goals') or []
 
     def waive_goal(self, task_id, goal_id, reason):
         """Settle an open goal as abandoned. ARTEX revives the task so the planner re-judges completion."""
         reason = valid_waiver_reason(reason)
-        return self._do('PATCH', ['tasks', _id(task_id), 'goals', _id(goal_id)],
+        return self._obj('PATCH', ['tasks', _id(task_id), 'goals', _id(goal_id)],
                         body={'state': 'abandoned', 'reason': reason})
 
     def add_scope(self, task_id, kind, value, reason=''):
@@ -414,15 +438,15 @@ class Client:
         body = {'kind': kind, 'value': value}
         if reason:
             body['reason'] = reason
-        return self._do('POST', ['tasks', _id(task_id), 'scope'], body=body)
+        return self._obj('POST', ['tasks', _id(task_id), 'scope'], body=body)
 
     def list_pending(self):
-        return self._do('GET', ['intercept', 'pending']).get('pending') or []
+        return self._obj('GET', ['intercept', 'pending']).get('pending') or []
 
     def decide(self, pending_id, allow):
         """Relay a human decision. A 409 means it was already decided."""
         decision = 'allowed' if allow else 'denied'
-        self._do('POST', ['intercept', 'pending', _id(pending_id), 'decide'], body={'decision': decision})
+        self._obj('POST', ['intercept', 'pending', _id(pending_id), 'decide'], body={'decision': decision})
 
     def list_findings(self, task_id):
         """Every finding row of a task. Rows carry no report Markdown; use get_finding for that."""
@@ -430,7 +454,7 @@ class Client:
         out, seen = [], set()
         for page in range(1, MAX_FINDING_PAGES + 1):
             q = {'task_id': task_id, 'page': page, 'limit': FINDING_PAGE, 'sort': 'time'}
-            r = self._do('GET', ['exploration', 'findings'], q)
+            r = self._obj('GET', ['exploration', 'findings'], q)
             items = r.get('items') or []
             for f in items:
                 fid = f.get('finding_id') or ''
@@ -442,10 +466,10 @@ class Client:
         raise ArtexError(f'artex: task {task_id} has more than {MAX_FINDING_PAGES * FINDING_PAGE} findings')
 
     def get_finding(self, finding_id):
-        return self._do('GET', ['exploration', 'findings', _id(finding_id)])
+        return self._obj('GET', ['exploration', 'findings', _id(finding_id)])
 
     def list_retests(self, finding_id):
-        return self._do('GET', ['exploration', 'findings', _id(finding_id), 'retests']).get('retests') or []
+        return self._obj('GET', ['exploration', 'findings', _id(finding_id), 'retests']).get('retests') or []
 
     def export_evidence(self, finding_id, out):
         """Write one finding's md-zip export to out; it can be checked offline with artex-evidence-verify."""
@@ -460,29 +484,35 @@ class Client:
         return buf.getvalue().decode('utf-8', errors='replace')
 
     def outcome(self, task_id):
-        return self._do('GET', ['tasks', _id(task_id), 'outcome'])
+        return self._obj('GET', ['tasks', _id(task_id), 'outcome'])
 
     def activity(self, task_id, since):
         """Entries after since, oldest first, and the cursor to pass next time."""
         if since < 0:
             raise ArtexError('artex: activity cursor must not be negative')
         q = {'task': _id(task_id), 'since': since, 'limit': ACTIVITY_PAGE}
-        r = self._do('GET', ['exploration', 'activity'], q)
-        return r.get('items') or [], max(int(r.get('cursor') or 0), since)
+        r = self._obj('GET', ['exploration', 'activity'], q)
+        cursor = r.get('cursor') or 0
+        if type(cursor) is not int:
+            raise ArtexError('artex: activity cursor is not a whole number')
+        items = r.get('items') or []
+        if not isinstance(items, list):
+            raise ArtexError('artex: activity items are not a list')
+        return items, max(cursor, since)
 
     def intent_state(self, task_id, intent_id):
         """(state, found) of one of a task's intents (open, running, paused, done, ...)."""
         task_id, intent_id = _id(task_id), _id(intent_id)
         # Intents are listed newest first below "before"; the first item is the intent itself when it exists.
         q = {'task': task_id, 'before': int(intent_id) + 1, 'limit': 1}
-        for it in self._do('GET', ['exploration', 'intents'], q).get('items') or []:
+        for it in self._obj('GET', ['exploration', 'intents'], q).get('items') or []:
             if it.get('id') == intent_id and not it.get('inherited'):
                 return it.get('state') or '', True
         return '', False
 
     def intent_activity(self, task_id, intent_id, since):
         q = {'task': _id(task_id), 'intent': _id(intent_id), 'since': max(since, 0), 'limit': ACTIVITY_PAGE}
-        return self._do('GET', ['exploration', 'activity'], q).get('items') or []
+        return self._obj('GET', ['exploration', 'activity'], q).get('items') or []
 
     def answer_operator(self, task_id, intent_id, message, request_id):
         """Deliver a human answer to an intent paused by ask_operator; 409 unless the task runs and the intent
@@ -490,42 +520,42 @@ class Client:
         message = valid_operator_message(message)
         if not _REQUEST_ID.match(request_id or ''):
             raise ArtexError("artex: request id must be 1-128 of letters, digits, '.', '_', ':' or '-'")
-        self._do('POST', ['tasks', _id(task_id), 'intents', _id(intent_id), 'messages'],
+        self._obj('POST', ['tasks', _id(task_id), 'intents', _id(intent_id), 'messages'],
                  body={'message': message, 'request_id': request_id})
 
     # LLM settings. ARTEX never returns a key; one is sent only when it is replaced.
 
     def llm_profiles(self):
-        return self._do('GET', ['llm', 'profiles']).get('profiles') or []
+        return self._obj('GET', ['llm', 'profiles']).get('profiles') or []
 
     def llm_pool(self):
         """Whether failover is on, and the chain in order with each profile's breaker state."""
-        return self._do('GET', ['llm', 'pool'])
+        return self._obj('GET', ['llm', 'pool'])
 
     def save_llm_profile(self, body):
         """Create (id 0) or update a profile. Returns its id."""
-        return str(self._do('POST', ['llm', 'profiles'], body=body).get('id') or '')
+        return str(self._obj('POST', ['llm', 'profiles'], body=body).get('id') or '')
 
     def delete_llm_profile(self, profile_id):
-        self._do('DELETE', ['llm', 'profiles', _id(profile_id)])
+        self._obj('DELETE', ['llm', 'profiles', _id(profile_id)])
 
     def activate_llm_profile(self, profile_id):
-        self._do('POST', ['llm', 'profiles', 'active'], body={'id': int(_id(profile_id))})
+        self._obj('POST', ['llm', 'profiles', 'active'], body={'id': int(_id(profile_id))})
 
     def test_llm_profile(self, profile_id):
         """One minimal completion through a stored profile: {ok, latency_ms, model} or {ok: false, error}."""
-        return self._do('POST', ['llm', 'test'], body={'profile_id': int(_id(profile_id))})
+        return self._obj('POST', ['llm', 'test'], body={'profile_id': int(_id(profile_id))})
 
     def set_llm_pool(self, enabled, bind_fallback):
-        self._do('PUT', ['settings'], body={'llm_pool_enabled': bool(enabled),
+        self._obj('PUT', ['settings'], body={'llm_pool_enabled': bool(enabled),
                                             'llm_pool_bind_fallback': bool(bind_fallback)})
 
     def reset_llm_pool(self, profile_id):
-        self._do('POST', ['llm', 'pool', 'reset'], body={'id': int(_id(profile_id))})
+        self._obj('POST', ['llm', 'pool', 'reset'], body={'id': int(_id(profile_id))})
 
     def llm_usage(self, task_id):
         """One task's token use by model."""
-        return self._do('GET', ['llm', 'records', 'by-model'], {'task': _id(task_id)}).get('models') or []
+        return self._obj('GET', ['llm', 'records', 'by-model'], {'task': _id(task_id)}).get('models') or []
 
     # Generic calls, for the console pages that stand in for ARTEX's own UI. segs are path segments after /api/,
     # each quoted whole; a segment that is an id should be checked with valid_id first.

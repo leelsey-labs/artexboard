@@ -159,3 +159,37 @@ class ClientTests(SimpleTestCase):
         for status, want in ((400, True), (409, True), (500, False), (502, False), (503, True), (504, False)):
             self.assertIs(artex.definite(artex.APIError('POST', '/api/tasks', status, 'x')), want, status)
         self.assertFalse(artex.definite(artex.ArtexError('network')))
+
+
+class MalformedReplyTests(SimpleTestCase):
+    def setUp(self):
+        self.fake = FakeArtex().start()
+        self.addCleanup(self.fake.stop)
+        self.client = self.fake.client()
+
+    def test_replies_of_the_wrong_shape_are_artex_errors(self):
+        for body in ('[1, 2]', '"text"', '[' * 400000, '{"items": [], "cursor": 1e999}', '{"items": "x"}'):
+            self.fake.overrides['GET /api/tasks/42'] = lambda r, b=body: (200, b)
+            self.fake.overrides['GET /api/exploration/activity'] = lambda r, b=body: (200, b)
+            with self.subTest(body=body[:20]), self.assertRaises(artex.ArtexError):
+                self.client.get_task('42') if body.startswith(('[', '"')) else self.client.activity('42', 0)
+
+    def test_a_reply_cut_off_is_an_artex_error(self):
+        class Cut(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Transfer-Encoding', 'chunked')
+                self.end_headers()
+                self.wfile.write(b'ff\r\n{"id"')
+                self.wfile.flush()
+
+            def log_message(self, *a):
+                pass
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Cut)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        c = artex.Client(f'http://127.0.0.1:{server.server_port}', 'pw', timeout=2)
+        c._token, c._issued = 'tok', c._now()
+        with self.assertRaises(artex.ArtexError):
+            c.get_task('42')
