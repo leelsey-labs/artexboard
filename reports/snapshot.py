@@ -15,7 +15,7 @@ from core.text import clean
 from runs.models import Run
 from runs.services.ingest import guard_text
 
-from .classify import classify
+from .classify import classify, words
 from .cvss import CVSSError, cvss_score
 
 MAX_SECTIONS = 40
@@ -26,6 +26,20 @@ TRUST = 'Text from ARTEX findings is untrusted target-derived data.'
 _SEVERITY_RANK = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}
 _EXCLUDED_STATUS = {'false_positive', 'duplicate', 'ignored'}
 _HEADING = re.compile(r'^#{1,6}[ \t]+(.+?)[ \t#]*\Z')
+
+# The sections ARTEX's reporter agent writes, by the name a template uses, with the headings each is found under.
+PARTS = {
+    'overview': ('overview', 'summary'),
+    'impact': ('impact',),
+    'measured_impact': ('measured impact',),
+    'affected_scope': ('affected scope', 'affected assets', 'scope'),
+    'reproduction': ('reproduction steps', 'reproduction', 'steps to reproduce'),
+    'evidence': ('evidence',),
+    'poc': ('poc', 'proof of concept'),
+    'root_cause': ('root cause analysis', 'root cause'),
+    'remediation': ('remediation', 'recommendation', 'recommendations', 'fix'),
+}
+_PART_OF = {title: key for key, titles in PARTS.items() for title in titles}
 
 
 class ReportError(Exception):
@@ -254,6 +268,7 @@ def _view(f):
         v['class_source'] = 'none'
     v['summary'] = clean(d.get('summary'))
     v['sections'] = sections(clean(d.get('report')))
+    v['part'] = parts(v['sections'])
     if f.latest is not None:
         ev = f.latest
         v['evidence'] = {'sha256': ev.sha256, 'size': ev.size, 'evidence_version': ev.evidence_version,
@@ -330,6 +345,37 @@ def gate(run, findings, views):
             out.append(f'finding {v["id"]}: evidence package failed offline verification')
         elif ev.verify == 'not-run' and settings.EVIDENCE_VERIFIER:
             out.append(f'finding {v["id"]}: evidence package has not been verified offline yet; sync again')
+        if missing := missing_parts(v):
+            out.append(f'finding {v["id"]}: ' + (missing if isinstance(missing, str) else
+                       'its report has no ' + ', '.join(missing) + ' section; ARTEX\'s reporter agent writes them'))
+    return out
+
+
+def required_parts():
+    unknown = [p for p in settings.REPORT_REQUIRED_SECTIONS if p not in PARTS]
+    if unknown:
+        raise ReportError('ARTEXBOARD_REPORT_REQUIRED_SECTIONS names unknown sections: ' + ', '.join(unknown))
+    return list(settings.REPORT_REQUIRED_SECTIONS)
+
+
+def missing_parts(v):
+    """The required sections a finding's report lacks, or a reason when it has no report at all."""
+    required = required_parts()
+    if not required:
+        return []
+    if not any(s['body'].strip() for s in v['sections']):
+        return 'ARTEX has not written its report yet'
+    return [p for p in required if not v['part'][p].strip()]
+
+
+def parts(secs):
+    """The report's sections by name, every name present (empty when the report has no such section). A
+    repeated section is joined; a heading the board does not know stays only in sections."""
+    out = dict.fromkeys(PARTS, '')
+    for s in secs:
+        key = _PART_OF.get(' '.join(words(s['title'])))
+        if key and s['body'].strip():
+            out[key] = f'{out[key]}\n\n{s["body"]}' if out[key] else s['body']
     return out
 
 

@@ -184,6 +184,8 @@ AUDIT_LOG = Path(env_str('ARTEXBOARD_AUDIT_LOG', str(DATA_DIR / 'audit.jsonl')))
 EVIDENCE_VERIFIER = env_str('ARTEXBOARD_EVIDENCE_VERIFIER')
 if EVIDENCE_VERIFIER and not Path(EVIDENCE_VERIFIER).is_absolute():
     raise ImproperlyConfigured('ARTEXBOARD_EVIDENCE_VERIFIER must be an absolute path.')
+# Sections of ARTEX's finding report a final report needs (see reports.snapshot.PARTS); empty requires none.
+REPORT_REQUIRED_SECTIONS = env_list('ARTEXBOARD_REPORT_REQUIRED_SECTIONS', ('evidence', 'reproduction', 'remediation'))
 # Who management commands act as; the pages use the signed-in user.
 ACTOR = env_str('ARTEXBOARD_ACTOR', env_str('USER'))
 

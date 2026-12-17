@@ -20,10 +20,11 @@ from .cvss import CVSSError, cvss_rating, cvss_score
 from .models import Report
 from .publish import GateFailed, publish
 from .render import default_template, load_template, render, report_id
-from .snapshot import ReportError, build, sections
+from .snapshot import PARTS, ReportError, build, parts, sections
 from .templatetags.report_filters import md_block, md_code
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+FULL_REPORT = '## Evidence\nseen\n## Reproduction steps\n1. send\n## Remediation\nfix it\n'
 
 
 class CVSSTests(TestCase):
@@ -97,7 +98,7 @@ def make_run(key='abcdef0123456789', state=Run.State.INGESTED, engagement='acme'
 
 def make_finding(run, id, sev, status, ev_version, with_evidence, **extra):
     data = {'finding_id': id, 'name': 'f' + id, 'vulnclass': 'sql injection', 'severity': sev, 'status': status,
-            'evidence_version': ev_version, 'verification_status': 'verified', **extra}
+            'evidence_version': ev_version, 'verification_status': 'verified', 'report': FULL_REPORT, **extra}
     f = Finding.objects.create(run=run, finding_id=id, fingerprint='fp-' + id, data=data)
     FindingRevision.objects.create(finding=f, rev=1, captured_at=EPOCH, hash='0' * 64, data=data)
     if with_evidence:
@@ -188,6 +189,33 @@ class SnapshotTests(TestCase):
         self.assertIn('````text\n```\n<img src=x onerror=alert(1)>\n```\n````', md)
         self.assertTrue(md.startswith('# Security assessment report'))
         self.assertTrue(html.startswith('<!DOCTYPE html>'))
+
+
+class PartsTests(TestCase):
+    def test_parts_by_name(self):
+        got = parts(sections('## Overview\nA\n## Proof of Concept\n```\n## PoC not a heading\n```\n'
+                             '## Remediation\nB\n### Remediation ##\nC\n## Vendor notes\nD\n'))
+        self.assertEqual(set(got), set(PARTS))
+        self.assertEqual(got['overview'], 'A')
+        self.assertIn('## PoC not a heading', got['poc'])
+        self.assertEqual(got['remediation'], 'B\n\nC')
+        self.assertEqual(got['impact'], '')
+
+    def test_gate_needs_sections(self):
+        run = make_run()
+        make_finding(run, '1', 'high', 'confirmed', 1, True, report='## Overview\nonly this\n')
+        make_finding(run, '2', 'low', 'confirmed', 1, True, report='')
+        s = build(run)
+        self.assertIn("finding 1: its report has no evidence, reproduction, remediation section; ARTEX's reporter "
+                      'agent writes them', s.gate)
+        self.assertIn('finding 2: ARTEX has not written its report yet', s.gate)
+        with override_settings(REPORT_REQUIRED_SECTIONS=['remediation']):
+            self.assertIn('finding 1: its report has no remediation section; ARTEX\'s reporter agent writes them',
+                          build(run).gate)
+        with override_settings(REPORT_REQUIRED_SECTIONS=[]):
+            self.assertEqual(build(run).gate, [])
+        with override_settings(REPORT_REQUIRED_SECTIONS=['nonsense']), self.assertRaises(ReportError):
+            build(run)
 
 
 class PublishTests(TempDataMixin, TestCase):
