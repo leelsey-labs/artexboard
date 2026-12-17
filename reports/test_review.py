@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: MIT
 
 import json
+import os
 
 from django.test import TestCase
 
 from . import library
 from .publish import publish
 from .render import ReportTemplate, available, chosen, render, report_id, template_root
-from .snapshot import ReportError, build, parts
+from .snapshot import ReportError, build, parts, sections
 from .tests import TempDataMixin, make_finding, make_run
 
 MD = '# x\n'
@@ -46,6 +47,22 @@ class SaveTests(TempDataMixin, TestCase):
                 library.save('alice', 'tpl', version, md, HTML, new=False)
         library.save('alice', 'tpl', 3, '# y\n', HTML, new=False)
         self.assertEqual(chosen('tpl').name, 'tpl@v3')
+        library.delete('alice', 'tpl')
+        for version in (1, 3):
+            with self.assertRaises(ReportError):
+                library.save('alice', 'tpl', version, '# z\n', HTML, new=True)
+        library.save('alice', 'tpl', 3, '# y\n', HTML, new=True)
+
+    def test_reads_work_on_a_read_only_folder(self):
+        library.save('alice', 'tpl', 1, MD, HTML, new=True)
+        root = template_root()
+        (root / '.lock').unlink()
+        os.chmod(root, 0o500)
+        self.addCleanup(os.chmod, root, 0o700)
+        self.assertIn(('tpl', 'tpl@v1'), available())
+        self.assertEqual(chosen('tpl').name, 'tpl@v1')
+        self.assertEqual([e['id'] for e in library.entries()], ['tpl'])
+        self.assertEqual(library.read('tpl')['md'], MD)
 
     def test_a_save_cut_off_between_renames_is_undone(self):
         library.save('alice', 'tpl', 1, MD, HTML, new=True)
@@ -53,7 +70,7 @@ class SaveTests(TempDataMixin, TestCase):
         (root / 'tpl').rename(root / '.tpl.old-0a1b2c3d')
         (root / '.tpl.new-xyz').mkdir()
         self.assertEqual([e['id'] for e in library.entries()], ['tpl'])
-        self.assertEqual(sorted(p.name for p in root.iterdir()), ['.lock', 'tpl'])
+        self.assertEqual(sorted(p.name for p in root.iterdir()), ['.lock', '.versions.json', 'tpl'])
         self.assertEqual(library.read('tpl')['md'], MD)
         self.assertIn(('tpl', 'tpl@v1'), available())
 
@@ -78,6 +95,20 @@ class PartsTests(TestCase):
         self.assertEqual(got['overview'], 's')
         self.assertEqual(got['evidence'], 'e')
         self.assertIn("#### Request", got["reproduction"])
+
+    def test_parent_text_after_a_known_subsection_stays(self):
+        got = parts('## Remediation\nIntro.\n### Fix\nUse queries.\n### Hardening\nAdd a rule.\n')
+        self.assertIn('Add a rule.', got['remediation'])
+        self.assertIn('Use queries.', got['remediation'])
+        got = parts('## Reproduction steps\n### Step 1\nlogin\n### PoC\n```\ncurl x\n```\n### Step 2\nsend\n')
+        self.assertIn('send', got['reproduction'])
+        self.assertIn('curl x', got['poc'])
+        self.assertNotIn('curl x', got['reproduction'])
+
+    def test_a_list_item_is_not_a_setext_heading(self):
+        md = '## Evidence\nThe server answered:\n- status 200\nlazy\n---\n'
+        self.assertIn('- status 200', parts(md)['evidence'])
+        self.assertEqual([s['title'] for s in sections(md)], ['Evidence'])
 
     def test_lists_and_breaks_are_not_setext(self):
         got = parts('## Evidence\n- item\n---\n***\n---\nmore\n')

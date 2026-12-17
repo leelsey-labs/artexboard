@@ -394,23 +394,26 @@ def missing_parts(v):
 
 def parts(md):
     """The report's sections by name, every name present (empty when the report has no such section). A known
-    section runs to the next heading of its level or higher, or to the next known section at any level, so its
-    other subheadings stay in it; a repeated section is
-    joined. A heading the board does not know stays only in sections."""
+    section runs to the next heading of its level or higher. A known section under it takes its text until that
+    subsection ends; the parent's other subheadings, and what follows them, stay with the parent. A repeated
+    section is joined. A heading the board does not know stays only in sections."""
     found = {key: [] for key in PARTS}
-    key, level = None, 0
+    open_ = []  # (key, level) of the known sections the current line sits in, innermost last
     for line, heading in _lines(md):
         if heading:
+            level = heading[0]
+            while open_ and open_[-1][1] >= level:
+                open_.pop()
             name = _PART_OF.get(' '.join(words(heading[1])))
-            if key and heading[0] > level and not name:
-                found[key].append(line)
+            if name and not (open_ and open_[-1][0] == name):
+                if found[name]:
+                    found[name].append('')
+                open_.append((name, level))
                 continue
-            key, level = name, heading[0]
-            if key and found[key]:
-                found[key].append('')
-            continue
-        if key:
-            found[key].append(line)
+            if not open_:
+                continue
+        if open_:
+            found[open_[-1][0]].append(line)
     return {k: truncate('\n'.join(v).strip(), MAX_SECTION_CHARS) for k, v in found.items()}
 
 
@@ -432,7 +435,7 @@ def _compare(base_key, current, base):
 def _lines(md):
     """Each line of md with (level, title) when it is a heading, else None, following CommonMark as far as reports
     need: ATX and setext headings, fences of any length closed only by a bare fence as long, indented code."""
-    out, fence, para = [], '', False
+    out, fence, para, block = [], '', False, False
     for line in (md or '').replace('\r\n', '\n').replace('\r', '\n').split('\n'):
         f = _FENCE.match(line)
         if fence:
@@ -450,11 +453,13 @@ def _lines(md):
             prev = out[-1][0]
             out[-1] = (prev + '\n' + line, (1 if s.group(1)[0] == '=' else 2, prev.strip()))
         elif not line.strip() or _BREAK.match(line):
-            para = False
+            para = block = False
             out.append((line, None))
         else:
-            # a paragraph starts at a plain line indented less than code; it continues over any non-blank line
-            para = para or not (line.startswith(('    ', '\t')) or _BLOCK.match(line))
+            # A paragraph starts at a plain line indented less than code and continues over any non-blank line.
+            # A list item or quote, and its lazy lines, cannot take a setext underline: --- after it is a break.
+            block = block or bool(_BLOCK.match(line))
+            para = not block and (para or not line.startswith(('    ', '\t')))
             out.append((line, None))
     return out
 

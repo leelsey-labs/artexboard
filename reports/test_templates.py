@@ -97,7 +97,7 @@ class TemplatePagesTests(TempDataMixin, TestCase):
             library.save('alice', 'tpl', 7, '# new\n', '<p>new</p>', new=False)
         self.assertEqual(chosen('tpl').name, 'tpl@v1')
         self.assertEqual((self.data_dir / 'report_templates' / 'tpl' / 'report.html').read_text(), HTML)
-        self.assertEqual(sorted(p.name for p in (self.data_dir / 'report_templates').iterdir() if p.name != '.lock'), ['tpl'])
+        self.assertEqual(sorted(p.name for p in (self.data_dir / 'report_templates').iterdir() if p.name not in ('.lock', '.versions.json')), ['tpl'])
 
     def test_upload(self):
         self.grant('publish_report')

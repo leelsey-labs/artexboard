@@ -21,6 +21,19 @@ from .render import (DEFAULT_DIR, DEFAULT_ID, MAX_TEMPLATE_BYTES, TEMPLATE_ID, R
 from .snapshot import ReportError, build
 
 FILES = ('template.json', 'report.md', 'report.html')
+HISTORY = '.versions.json'  # the last version and content of every template id ever saved, kept across deletes
+
+
+def _history(root):
+    try:
+        data = json.loads((root / HISTORY).read_text())
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise ReportError(f'report templates: {HISTORY} cannot be read: {exc}') from exc
+    if not isinstance(data, dict):
+        raise ReportError(f'report templates: {HISTORY} is not a JSON object')
+    return data
 
 
 def _dir(tid):
@@ -114,8 +127,13 @@ def save(actor, tid, version, md, html, *, new, sample=False):
     detail = {'version': version, 'new': new,
               **{f'{n}_sha256': hashlib.sha256(files[n]).hexdigest() for n in ('report.md', 'report.html')}}
 
+    sha = ReportTemplate.content_sha256(md, html)
+
     def apply():
         d.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Recorded before the swap: a version once used keeps its content even if this save then fails.
+        write_atomic(d.parent / HISTORY, (json.dumps({**_history(d.parent), tid: {'version': version, 'sha256': sha}},
+                                                     sort_keys=True) + '\n').encode())
         stage = Path(tempfile.mkdtemp(dir=d.parent, prefix=f'.{tid}.new-'))
         try:
             for name in FILES:
@@ -133,15 +151,20 @@ def save(actor, tid, version, md, html, *, new, sample=False):
                 stage.rename(d)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
-    with templates_locked():
+    with templates_locked(write=True) as root:
         if new and d.exists():
             raise ReportError(f'a template {tid!r} already exists')
+        seen = []
         if not new:
             stored = _stored(tid, d)
-            if version < stored['version'] or (
-                    (stored['md'], stored['html']) != (md, html) and version == stored['version']):
-                raise ReportError(f'the template is at version {stored["version"]}; a changed template needs a '
-                                  'higher version, so reports made with the earlier one keep their own name')
+            seen.append((stored['version'], (stored['md'], stored['html']) == (md, html)))
+        past = _history(root).get(tid)
+        if isinstance(past, dict) and type(past.get('version')) is int:
+            seen.append((past['version'], past.get('sha256') == sha))
+        for v, same in seen:
+            if version < v or (version == v and not same):
+                raise ReportError(f'{tid} has been at version {v}; a changed template needs a higher version, so '
+                                  'reports made with the earlier one keep their own name')
         Log(actor).do('report.template.save', tid, detail, apply)
 
 
@@ -154,7 +177,7 @@ def delete(actor, tid):
         for name in FILES:
             (d / name).unlink(missing_ok=True)
         d.rmdir()
-    with templates_locked():
+    with templates_locked(write=True):
         if not d.is_dir():
             raise ReportError(f'no report template {tid!r}')
         others = sorted(p.name for p in d.iterdir() if p.name not in FILES)

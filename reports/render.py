@@ -65,7 +65,7 @@ class ReportTemplate:
 
     def __init__(self, id, version, md_source, html_source):
         self.id, self.version = id, version
-        self.sha256 = hashlib.sha256(md_source.encode() + b'\x00' + html_source.encode()).hexdigest()
+        self.sha256 = self.content_sha256(md_source, html_source)
         try:
             self.md = _engine(False).from_string(md_source)
         except TemplateSyntaxError as exc:
@@ -78,6 +78,10 @@ class ReportTemplate:
             if any(compiled.nodelist.get_nodes_by_type(t) for t in REFUSED_TAGS):
                 raise ReportError(f'report template {id}: {label}: include, extends, url, debug and csrf_token '
                                   'are not allowed')
+
+    @staticmethod
+    def content_sha256(md_source, html_source):
+        return hashlib.sha256(md_source.encode() + b'\x00' + html_source.encode()).hexdigest()
 
     @property
     def name(self):
@@ -125,25 +129,42 @@ _LEFTOVER = re.compile(r'^\.([a-z0-9][a-z0-9-]{0,62})\.(old|new)-[0-9A-Za-z_]+\Z
 
 
 @contextmanager
-def templates_locked():
+def templates_locked(write=False):
     """Hold DATA_DIR/report_templates still, and first finish what a crash left: a template a save had moved aside
-    is put back, and unfinished stages are removed."""
+    is put back, and unfinished stages are removed. A read goes ahead unlocked, as before, where the folder is
+    read-only to the board; only a change needs the lock."""
     root = template_root()
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with open(root / '.lock', 'a') as lock:
+    if write:
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        lock = open(root / '.lock', 'a')
+    except OSError:
+        if write:
+            raise
+        yield root
+        return
+    with lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
-            for p in sorted(root.iterdir()):
-                m = _LEFTOVER.match(p.name)
-                if not m or p.is_symlink() or not p.is_dir():
-                    continue
-                if m.group(2) == 'old' and not (root / m.group(1)).exists():
-                    p.rename(root / m.group(1))
-                else:
-                    shutil.rmtree(p, ignore_errors=True)
+            try:
+                _recover(root)
+            except OSError:
+                if write:
+                    raise
             yield root
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _recover(root):
+    for p in sorted(root.iterdir()):
+        m = _LEFTOVER.match(p.name)
+        if not m or p.is_symlink() or not p.is_dir():
+            continue
+        if m.group(2) == 'old' and not (root / m.group(1)).exists():
+            p.rename(root / m.group(1))
+        else:
+            shutil.rmtree(p, ignore_errors=True)
 
 
 def available():
@@ -247,6 +268,7 @@ def write(snapshot, template, actor, now=None, data_dir=None):
         'engagement': run.engagement,
         'kind': 'draft' if snapshot.draft else 'final',
         'template': template.name,
+        'template_sha256': template.sha256,
         'data_sha256': snapshot.data_sha256,
         'files': {},
         'generated_at': now.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ'),
