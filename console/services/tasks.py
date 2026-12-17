@@ -7,7 +7,7 @@ task, a change that widens what the agents may reach goes through the guardrail 
 
 from artex.client import ArtexError, valid_operator_message
 from core.text import has_control
-from engagements.enforce import blocked
+from engagements.enforce import resumable
 from engagements.policy import OutOfBounds, check
 from runs.models import Run
 
@@ -50,7 +50,7 @@ def owner(task_id):
 
 def _live(task_id):
     """Refuse to set a run's task working again outside its engagement's window, as the run pages do."""
-    if why := blocked(ident(task_id)):
+    if why := resumable(ident(task_id)):
         raise ArtexError(f'task {task_id} stays paused: {why}')
 
 
