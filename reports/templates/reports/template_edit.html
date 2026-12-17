@@ -1,0 +1,24 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>{{ title }}</h1><p class="subtitle"><a href="{{ back }}">Report templates</a></p></div>
+  {% if tid %}<div class="actions"><a class="btn light" href="{% url 'reports:template_delete' tid %}">Delete</a></div>{% endif %}
+</div>
+<section class="card">
+  <form method="post" enctype="multipart/form-data" class="stack" novalidate>{% csrf_token %}
+    <p class="form-note muted">The report data is the same as <code>report.json</code>: <code>run</code>, <code>findings</code>, <code>counts</code>, <code>coverage</code>, <code>engagement</code>, <code>draft</code>, <code>gate_failures</code> and <code>data_sha256</code>, among others. Filters: <code>code</code> and <code>fenced</code> for Markdown.</p>
+    {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="form-grid">{% for field in form.visible_fields %}{% if field.name != 'run' or may_preview %}{% include "partials/field.html" %}{% endif %}{% endfor %}</div>
+    <div class="actions">
+      <button type="submit" class="btn" name="action" value="save">Save</button>
+      <button type="submit" class="btn light" name="action" value="check">Check</button>
+      {% if may_preview %}<button type="submit" class="btn light" name="action" value="preview" formtarget="_blank">Preview HTML</button>
+      <button type="submit" class="btn light" name="action" value="preview-md" formtarget="_blank">Preview Markdown</button>{% endif %}
+      <a class="btn light" href="{{ back }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

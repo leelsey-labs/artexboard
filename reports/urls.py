@@ -3,12 +3,16 @@
 
 from django.urls import path
 
-from . import views
+from . import template_views, views
 
 app_name = 'reports'
 
 urlpatterns = [
     path('', views.report_list, name='list'),
+    path('templates/', template_views.template_list, name='templates'),
+    path('templates/new/', template_views.template_edit, name='template_new'),
+    path('templates/<str:tid>/', template_views.template_edit, name='template_edit'),
+    path('templates/<str:tid>/delete/', template_views.template_delete, name='template_delete'),
     path('<int:pk>/', views.detail, name='detail'),
     path('<int:pk>/print/', views.print_view, name='print'),
     path('<int:pk>/<str:name>', views.download, name='download'),

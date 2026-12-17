@@ -1,0 +1,120 @@
+# SPDX-FileCopyrightText: 2026 Leelsey
+# SPDX-License-Identifier: MIT
+
+"""Report templates kept in DATA_DIR/report_templates/<id>/: list, read, check, preview, save and delete. Saving and
+deleting are recorded in the audit log first."""
+
+import hashlib
+import json
+
+from django.template.loader_tags import ExtendsNode, IncludeNode
+
+from audit.log import Log
+
+from .render import (DEFAULT_DIR, DEFAULT_ID, MAX_TEMPLATE_BYTES, TEMPLATE_ID, ReportTemplate, _read, load_template,
+                     render, template_root, write_atomic)
+from .snapshot import ReportError, build
+
+FILES = ('template.json', 'report.md', 'report.html')
+
+
+def _dir(tid):
+    if not isinstance(tid, str) or not TEMPLATE_ID.match(tid):
+        raise ReportError('a template id is lower-case letters, digits and hyphens, starting with a letter or digit')
+    if tid == DEFAULT_ID:
+        raise ReportError(f'{DEFAULT_ID} is the built-in template')
+    return template_root() / tid
+
+
+def entries():
+    """Every template folder, with its name or the reason it cannot be used."""
+    out = []
+    root = template_root()
+    if not root.is_dir():
+        return out
+    for d in sorted(root.iterdir()):
+        if not d.is_dir() or not TEMPLATE_ID.match(d.name):
+            continue
+        try:
+            out.append({'id': d.name, 'name': load_template(d).name, 'error': ''})
+        except ReportError as exc:
+            out.append({'id': d.name, 'name': '', 'error': str(exc)})
+    return out
+
+
+def builtin():
+    return {'id': '', 'version': 1, 'md': _read(DEFAULT_DIR, 'report.md'), 'html': _read(DEFAULT_DIR, 'report.html')}
+
+
+def read(tid):
+    """The sources of a saved template, readable even when they do not compile."""
+    d = _dir(tid)
+    if not d.is_dir():
+        raise ReportError(f'no report template {tid!r}')
+    try:
+        version = json.loads(_read(d, 'template.json')).get('version', 1)
+    except (ReportError, ValueError, AttributeError):
+        version = 1
+    return {'id': tid, 'version': version if type(version) is int and version >= 1 else 1,
+            'md': _safe_read(d, 'report.md'), 'html': _safe_read(d, 'report.html')}
+
+
+def _safe_read(d, name):
+    try:
+        return _read(d, name)
+    except ReportError:
+        return ''
+
+
+def check(tid, version, md, html):
+    """Compile the sources; raises ReportError with the line at fault."""
+    for label, src in (('report.md', md), ('report.html', html)):
+        if len(src.encode()) > MAX_TEMPLATE_BYTES:
+            raise ReportError(f'{label} exceeds {MAX_TEMPLATE_BYTES} bytes')
+    template = ReportTemplate(tid or 'preview', version, md, html)
+    for label, compiled in (('report.md', template.md), ('report.html', template.html)):
+        if any(compiled.nodelist.get_nodes_by_type(t) for t in (IncludeNode, ExtendsNode)):
+            raise ReportError(f'{label}: include and extends are not allowed')
+    return template
+
+
+def preview(template, run):
+    """The run's current data rendered with template, without writing anything. A report that would fail the
+    quality gate is shown as a draft."""
+    snap = build(run)
+    snap.draft = bool(snap.gate)
+    return render(snap, template)
+
+
+def save(actor, tid, version, md, html, *, new):
+    d = _dir(tid)
+    if new and d.exists():
+        raise ReportError(f'a template {tid!r} already exists')
+    if not new and not d.is_dir():
+        raise ReportError(f'no report template {tid!r}')
+    check(tid, version, md, html)
+    files = {'template.json': (json.dumps({'id': tid, 'version': version}) + '\n').encode(),
+             'report.md': md.encode(), 'report.html': html.encode()}
+    detail = {'version': version, 'new': new,
+              **{f'{n}_sha256': hashlib.sha256(files[n]).hexdigest() for n in ('report.md', 'report.html')}}
+
+    def apply():
+        d.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for name in FILES:
+            write_atomic(d / name, files[name])
+    Log(actor).do('report.template.save', tid, detail, apply)
+
+
+def delete(actor, tid):
+    d = _dir(tid)
+    if not d.is_dir():
+        raise ReportError(f'no report template {tid!r}')
+    others = sorted(p.name for p in d.iterdir() if p.name not in FILES)
+    if others:
+        raise ReportError('the folder holds other files; remove them on the server first: ' + ', '.join(others[:5]))
+
+    def apply():
+        for name in FILES:
+            (d / name).unlink(missing_ok=True)
+        d.rmdir()
+    Log(actor).do('report.template.delete', tid, {}, apply)

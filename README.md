@@ -85,7 +85,7 @@ Sign in at `/login/`. Every page needs an active staff account; the menu shows t
 - **Questions** (`/questions/`): answer an open `ask_operator` question. Only a hash and the length of the answer are kept.
 - **Findings** (`/findings/`): revisions, evidence packages with verification status, and *Triage* (CVSS v3.1 vector, CWE, OWASP, exclusion, note).
 - **Console** (`/console/`): ARTEX's own state and settings, read live, with token use per profile and per day. *Tasks* (batch control, settings, goals, scope, rules, intents, archives, sessions with a polled transcript and chat), *Approvals* (rules, judge, tools, exemptions, asset blocklist, history), *Conversations*, *Data* (traffic and replay, traffic rules and hooks, assets, companies, workspace, commands, LLM records, ARTEX's log) and *System* (agents and triggers, tools, MCP, skills, notifications and deliveries, chat bridges, proxy pool, task templates, settings, ScopeSentry sync, shared browser status). A task that belongs to a run is changed only within its engagement and cannot be renamed or deleted here.
-- **Reports** (`/reports/`): download links; files are checked against their recorded SHA-256 before they are served.
+- **Reports** (`/reports/`): download links and a *Print view* of the HTML report (print it from the browser to save a PDF); files are checked against their recorded SHA-256 before they are served or shown. *Templates* (needs `publish_report`) adds, edits, uploads, checks and deletes report templates, and previews one against a run's current data without writing anything (needs `view_run` as well). Saving and deleting a template are audited.
 - **LLM profiles** (`/llm/`): the profiles in failover order with their health, *Test* (one short request, billed by the provider), *Make active*, *Clear failures*, *Change*, *Delete* and the failover switches. Needs `view_profile` to read and `manage_llm` to change. Proxies and custom headers are still set in ARTEX.
 - **ARTEX connection** (`/artex/`): the address, whether ARTEX has a password and the board has it, and the allowed versions. *Set up ARTEX* takes the one-time setup token from a new ARTEX's log (`docker compose logs artex | grep "Setup token"`) and sets its password, one the board makes unless you enter your own. *Allow* a running version only after its responses match the board's spec. The password is kept in `data/artex-secret.json` (mode 600, never in the database or the audit log) and is only sent to the address it was saved for; a new address needs the password again (enter it with the address) and starts with no allowed versions. Needs `view_connection` to read and `manage_connection` to change. Starting ARTEX stays on its host.
 - **Check profiles** (`/profiles/`) and **Schedules** (`/schedules/`): a profile version that has run stays as it ran; *New version* copies it to change. Changing a schedule, or a profile a schedule uses, also needs `start_run`. Both are audited.
@@ -119,7 +119,7 @@ A schedule runs one profile against one target on a five-field cron expression i
 
 ## Report templates
 
-Every report uses the built-in template in [reports/report_templates](reports/report_templates): Markdown and HTML as Django templates, plus JSON of the same data. When editing it, remember that HTML is always autoescaped (`|safe`, `|safeseq` and `{% autoescape %}` are refused), that untrusted text in Markdown must go through `code` (inline) or `fenced` (block), and that a variable the report data does not have is an error, not an empty string. The renderer also accepts another template directory (`template.json` with `{"id": ..., "version": ...}`, `report.md`, `report.html`) through `reports.publish.publish(template_dir=...)`. Templates placed in `data/report_templates/<name>/` are offered on the publish page.
+Every report uses the built-in template in [reports/report_templates](reports/report_templates): Markdown and HTML as Django templates, plus JSON of the same data. When editing it, remember that HTML is always autoescaped (`|safe`, `|safeseq` and `{% autoescape %}` are refused), that untrusted text in Markdown must go through `code` (inline) or `fenced` (block), and that a variable the report data does not have is an error, not an empty string. The renderer also accepts another template directory (`template.json` with `{"id": ..., "version": ...}`, `report.md`, `report.html`) through `reports.publish.publish(template_dir=...)`. Templates in `data/report_templates/<name>/`, written there or under *Reports*, *Templates*, are offered on the publish page. Templates may not use `include` or `extends`; some errors, such as a refused filter or a missing variable, only show when the template renders, so preview it before publishing.
 
 ## Data layout
 
@@ -139,7 +139,7 @@ Files are private to the user (`0600`, directories `0700`) and written atomicall
 
 ## Not built, by design
 
-- **PDF and DOCX.** Print the HTML report to PDF; no external renderer is bundled.
+- **PDF and DOCX.** Print the report's print view to PDF; no external renderer is bundled.
 - **Embeddings and a vector database.** Search is lexical (BM25) and needs no model provider or database.
 - **Server-sent events.** Ingest and the console's transcripts poll with an activity cursor, which survives restarts.
 - **Driving the shared browser.** The console shows its status only.
