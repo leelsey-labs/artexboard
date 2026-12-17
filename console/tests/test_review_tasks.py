@@ -189,3 +189,82 @@ class FourthReviewTests(ConsoleTestCase):
                              follow=True)
         self.assertEqual(seen, [])
         self.assertContains(r, 'not a plain host name')
+
+
+class SweepTests(ConsoleTestCase):
+    def test_company_domains_are_checked_as_artex_parses_them(self):
+        seen = self.stub('POST /api/companies/3/scope', {'added': 1})
+        for value in ('evil.com/x.example.test', 'evil.com#.example.test', 'evil.com:x.example.test'):
+            self.client.post(self.url('company_scope', '3'), {'scope': f'domain {value}'})
+        self.assertEqual(seen, [])
+
+    def test_a_task_outside_its_window_is_not_set_working(self):
+        self.active_run()
+        engagement = open_engagement('acme')
+        engagement.ends_at = engagement.starts_at
+        engagement.save()
+        sent = [self.stub(f'POST /api/tasks/42/{r}', {'ok': True})
+                for r in ('control', 'goals', 'intents/7/control', 'intents/rerun-blocked')]
+        self.client.post(self.url('task_do', '42', 'resume'))
+        self.client.post(self.url('task_do', '42', 'rerun-blocked'))
+        self.client.post(self.url('task_do', '42', 'intent-resume'), {'id': '7'})
+        self.client.post(self.url('task_do', '42', 'pause'))
+        self.assertEqual([len(s) for s in sent], [1, 0, 0, 0])  # only the pause
+        self.assertEqual(sent[0], [{'action': 'pause'}])
+
+    def test_a_hard_cancel_on_a_run_task_is_refused(self):
+        self.active_run()
+        seen = self.stub('POST /api/tasks/42/intents/7/control', {'ok': True})
+        self.client.post(self.url('intent_cancel', '42', '7'), {'reason': 'x', 'hard': 'on'})
+        self.assertEqual(seen, [])
+        self.client.post(self.url('intent_cancel', '42', '7'), {'reason': 'x'})
+        self.assertEqual(seen[0]['mode'], 'soft')
+
+    def test_workspace_keeps_run_evidence(self):
+        self.active_run()
+        deleted = self.stub('DELETE /api/workspace/delete', {'ok': True})
+        written = self.stub('POST /api/workspace/write', {'ok': True})
+        for path in ('tasks/42', 'Tasks/42/', 'evidence', './evidence/x', 'tasks', 'tasks/77'):
+            self.client.post(self.url('workspace_delete'), {'path': path})
+        self.client.post(self.url('workspace_edit'), {'path': 'evidence/a', 'content': 'x'})
+        self.client.post(self.url('workspace_edit'), {'path': 'tasks/42/a', 'content': 'x'})
+        self.assertEqual([d['path'] for d in deleted], ['tasks/77'])
+        self.assertEqual(written, [])
+
+    def test_deleting_a_task_rule_needs_the_guardrail_flow(self):
+        seen = self.stub('DELETE /api/tasks/77/intercept-rules/5', {'ok': True})
+        r = self.client.post(self.url('task_do', '77', 'rule-delete'), {'id': '5'})
+        self.assertRedirects(r, self.url('task_rule_delete', '77', '5'), fetch_redirect_response=False)
+        self.client.post(self.url('task_rule_delete', '77', '5'))
+        self.assertEqual(seen, [])
+        self.client.post(self.url('task_rule_delete', '77', '5'), CONFIRM)
+        self.assertEqual(len(seen), 1)
+        self.assertTrue(self.entries('guardrail.task.rule.delete'))
+
+    def test_changing_who_answers_through_a_bridge_is_a_guardrail_change(self):
+        self.stub('GET /api/chat-bridges', [{'kind': 'telegram', 'enabled': True, 'allowed_chats': ['1'],
+                                             'allowed_users': [], 'status': 'ok'}])
+        seen = self.stub('PUT /api/chat-bridges/telegram', {'ok': True})
+        body = json.dumps({'enabled': True, 'allowed_chats': ['1', '-100999'], 'allowed_users': []})
+        self.client.post(self.url('system_edit', 'chat-bridges', 'telegram'), {'data': body})
+        self.assertEqual(seen, [])
+        self.client.post(self.url('system_edit', 'chat-bridges', 'telegram'), {'data': body, **CONFIRM})
+        self.assertEqual(len(seen), 1)
+
+    def test_guarded_settings_need_the_guardrail_flow(self):
+        self.stub('GET /api/settings', {'web_search_enabled': False, 'theme': 'dark'})
+        seen = self.stub('PUT /api/settings', {'ok': True})
+        self.client.post(self.url('setting', 'general'), {'data': json.dumps({'web_search_enabled': True})})
+        self.assertEqual(seen, [])
+        self.client.post(self.url('setting', 'general'), {'data': json.dumps({'web_search_enabled': True}),
+                                                          **CONFIRM})
+        self.client.post(self.url('setting', 'general'), {'data': json.dumps({'theme': 'light'})})
+        self.assertEqual(len(seen), 2)
+
+    def test_a_backslash_url_rule_is_refused(self):
+        self.active_run()
+        seen = self.stub('POST /api/tasks/42/intercept-rules', {'id': 1})
+        self.client.post(self.url('task_rule_add', '42'), {'action': 'allow', 'kind': 'exact_url',
+                                                           'pattern': 'https://evil.com\\@app.example.test/',
+                                                           'note': ''})
+        self.assertEqual(seen, [])

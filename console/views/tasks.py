@@ -11,6 +11,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from artex.client import valid_id
 from core.access import member, need
 from core.pages import form_page
 from core.text import clean
@@ -176,17 +177,29 @@ def task_do(request, task_id, action):
         'constraint-delete': (lambda who: svc.delete_constraint(who, task_id, d.get('id')),
                               'Deleted the constraint.'),
         'scope-delete': (lambda who: svc.delete_scope(who, task_id, d.get('id')), 'Removed the scope row.'),
-        'rule-delete': (lambda who: svc.delete_rule(who, task_id, d.get('id')), 'Deleted the rule.'),
         'rerun-blocked': (lambda who: svc.rerun(who, task_id), 'Rerunning the blocked intents.'),
         'rerun': (lambda who: svc.rerun(who, task_id, d.get('id')), 'Rerunning the intent.'),
         'intent-pause': (lambda who: svc.intent_control(who, task_id, d.get('id'), 'pause'), 'Paused the intent.'),
         'intent-resume': (lambda who: svc.intent_control(who, task_id, d.get('id'), 'resume'),
                           'Resumed the intent.'),
     }
+    if action == 'rule-delete':
+        if not valid_id(str(d.get('id') or '')):
+            raise Http404('no such rule')
+        return redirect(reverse('console:task_rule_delete', args=[task_id, d.get('id')]))
     if action not in ops:
         raise Http404('no such action')
     fn, done = ops[action]
     return act(request, fn, done, _back(task_id))
+
+
+@member
+def rule_delete(request, task_id, rule_id):
+    need(request, MANAGE)
+    return weaken_page(request, f'Delete rule {rule_id} of task {task_id}', _back(task_id),
+                       lambda who, reason: svc.delete_rule(who, task_id, rule_id, reason), 'Deleted the rule.',
+                       intro='A block rule keeps the agents from a target, and enabled allow rules hold them to a '
+                             'list; deleting either lets them reach more.')
 
 
 @member

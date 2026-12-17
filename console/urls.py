@@ -92,6 +92,7 @@ urlpatterns = [
     path(T + 'intents/<str:intent_id>/message/', sessions.message, name='intent_message'),
     path(T + 'scope/add/', tasks.scope_add, name='scope_add'),
     path(T + 'rules/add/', tasks.rule_add, name='task_rule_add'),
+    path(T + 'rules/<str:rule_id>/delete/', tasks.rule_delete, name='task_rule_delete'),
     path(T + 'loosen/<slug:what>/', tasks.loosen, name='loosen'),
     path(T + 'delete/', tasks.delete, name='task_delete'),
     path(T + 'sessions/', sessions.sessions, name='task_sessions'),

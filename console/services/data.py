@@ -32,6 +32,21 @@ def _path(value):
     return value
 
 
+def _keeps_evidence(path, whole):
+    """Whether path holds run evidence in ARTEX's data dir: the finding evidence store, or the folder of a task a
+    run owns. whole also counts the folders above them. Segments are read as ARTEX compares them."""
+    segs = [s for s in (p.lower().rstrip('. ') for p in path.split('/')) if s not in ('', '.')]
+    if not segs or segs == ['tasks']:
+        return whole
+    return segs[0] == 'evidence' or (segs[0] == 'tasks' and owner(segs[1]) is not None)
+
+
+def _writable(path, whole=False):
+    if _keeps_evidence(path, whole):
+        raise ArtexError(f'{path or "the workspace root"} holds run evidence, which the console does not change')
+    return path
+
+
 # Traffic.
 
 def traffic(filters, page=1, client=None):
@@ -206,7 +221,7 @@ def ws_download(actor, path, out, client=None):
 
 
 def ws_write(actor, path, content, client=None):
-    path = _path(path)
+    path = _writable(_path(path))
     if not path or len(content.encode()) > MAX_FILE:
         raise ArtexError(f'name the file; its content is at most {MAX_FILE >> 20} MiB')
     return write(actor, 'workspace.write', path, {'sha256': hashlib.sha256(content.encode()).hexdigest()},
@@ -214,7 +229,7 @@ def ws_write(actor, path, content, client=None):
 
 
 def ws_mkdir(actor, path, client=None):
-    path = _path(path)
+    path = _writable(_path(path))
     return write(actor, 'workspace.mkdir', path, {},
                  lambda c: c.call('POST', ['workspace', 'mkdir'], body={'path': path}), client)
 
@@ -223,12 +238,13 @@ def ws_delete(actor, path, client=None):
     path = _path(path)
     if not path:
         raise ArtexError('the workspace root cannot be deleted')
+    _writable(path, whole=True)
     return write(actor, 'workspace.delete', path, {},
                  lambda c: c.call('DELETE', ['workspace', 'delete'], {'path': path}), client)
 
 
 def ws_upload(actor, path, name, data, client=None):
-    path = _path(path)
+    path = _writable(_path(path))
     if len(data) > MAX_UPLOAD:
         raise ArtexError(f'a file is at most {MAX_UPLOAD >> 20} MiB')
     body, ctype = multipart(files={'file': (name, data)})

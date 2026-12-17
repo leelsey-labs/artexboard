@@ -81,9 +81,10 @@ SPEC = {
         'title': 'Chat bridges', 'path': ['chat-bridges'], 'key': None, 'id': 'kind', 'label': 'kind',
         'fields': ('enabled', 'status'), 'save': ('PUT', ['chat-bridges', '{id}']),
         'actions': {'test': ('POST', ['chat-bridges', '{id}', 'test'])},
-        'loosens': lambda new, old: bool(new.get('enabled')) and _was_off(old, 'enabled'),
-        'note': 'A chat bridge can answer approvals from outside the board, so turning one on is a guardrail '
-                'change.',
+        'loosens': lambda new, old: bool(new.get('enabled')) and any(
+            new.get(k) != (old or {}).get(k) for k in new if k not in STRIP and k != 'status'),
+        'note': 'A chat bridge can answer approvals from outside the board, so turning one on, or changing who may '
+                'answer through it or its bot, is a guardrail change.',
     },
     'proxy-pool': {
         'title': 'Proxy pool', 'path': ['proxy-pool'], 'key': 'entries', 'id': 'id', 'label': 'label',
@@ -180,11 +181,25 @@ def setting(key, client=None):
     return read(lambda c: c.call('GET', SETTINGS[key][0]), client)
 
 
-def save_setting(actor, key, body, client=None):
+# Settings that widen what the agents may do, stop deny constraints reaching them, or stop or shorten evidence.
+GUARDED_SETTINGS = ('web_search_enabled', 'constraints_inject_planner', 'constraints_inject_worker',
+                    'traffic_capture', 'llm_record', 'traffic_retention_days', 'global_proxy')
+
+
+def setting_loosens(key, new, old):
+    return key == 'general' and any(k in new and new[k] is not None and new[k] != (old or {}).get(k)
+                                    for k in GUARDED_SETTINGS)
+
+
+def save_setting(actor, key, body, reason='', client=None):
     if not isinstance(body, dict):
         raise ArtexError('the settings are a JSON object')
-    return write(actor, f'system.settings.{key}', key, {'keys': sorted(body)[:60]},
-                 lambda c: c.call('PUT', SETTINGS[key][0], body=body), client)
+    fields(body, 'the settings')
+    detail = {'keys': sorted(body)[:60]}
+    fn = (lambda c: c.call('PUT', SETTINGS[key][0], body=body))
+    if setting_loosens(key, body, setting(key, client)):
+        return weaken(actor, f'system.settings.{key}', key, reason, detail, fn, client)
+    return write(actor, f'system.settings.{key}', key, detail, fn, client)
 
 
 def run_test(actor, key, client=None):

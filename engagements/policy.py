@@ -185,7 +185,8 @@ def check(slug, base_url, hosts, scope_rows, rules, now=None):
             except ValueError:
                 ok = False
         elif kind == 'exact_url':
-            ok = allows_host(e, urllib.parse.urlsplit(pattern).hostname or '')
+            # a browser reads a backslash as a slash, so the host Python finds need not be the one a tool reaches
+            ok = not re.search(r'[\\\s]', pattern) and allows_host(e, urllib.parse.urlsplit(pattern).hostname or '')
         else:
             ok = False
         if not ok:
@@ -201,6 +202,11 @@ def check_run(run, now=None):
 def covering(kind, value, now=None):
     """The open, authorised engagement whose scope covers this target, or None. kind is host, domain, ip or
     cidr."""
+    if kind in ('host', 'domain'):
+        # as ARTEX stores it: a value such as evil.com/x.example.test is kept as evil.com
+        value = _scope_host(value)
+        if not value:
+            return None
     for e in Engagement.objects.filter(closed=False).exclude(authorisation_sha256=''):
         if window_problem(e, now) or not e.scope:
             continue

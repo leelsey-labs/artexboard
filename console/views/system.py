@@ -92,8 +92,14 @@ def setting(request, key):
     current, error = live(lambda: svc.setting(key))
     if request.method == 'POST' or request.GET.get('edit'):
         need(request, MANAGE)
-        return json_page(request, svc.SETTINGS[key][1], reverse('console:setting', args=[key]), current or {},
-                         lambda who, body: svc.save_setting(who, key, body), 'Saved.', intro=svc.SETTINGS[key][2])
+        return guarded_page(request, svc.SETTINGS[key][1], reverse('console:setting', args=[key]), JSONForm,
+                            lambda who, d, reason: svc.save_setting(who, key, d['data'], reason),
+                            lambda d: svc.setting_loosens(key, d['data'], current),
+                            initial={'data': as_json(current or {})}, form_kwargs={'kind': dict},
+                            intro=' '.join(filter(None, (svc.SETTINGS[key][2], 'Turning on web search, keeping '
+                                                         'constraints from the agents, or changing traffic capture, '
+                                                         'model records, retention or the global proxy is a '
+                                                         'guardrail change.' if key == 'general' else ''))))
     return render(request, 'console/system/setting.html', {
         'title': svc.SETTINGS[key][1], 'key': key, 'body': as_json(tidy(current or {}, 2000)), 'error': error,
         'tests': sorted(svc.TESTS), 'can_manage': may(request, 'manage_system')}, 'system')

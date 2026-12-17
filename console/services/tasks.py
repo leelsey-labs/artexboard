@@ -7,6 +7,7 @@ task, a change that widens what the agents may reach goes through the guardrail 
 
 from artex.client import ArtexError, valid_operator_message
 from core.text import has_control
+from engagements.enforce import blocked
 from engagements.policy import OutOfBounds, check
 from runs.models import Run
 
@@ -45,6 +46,17 @@ def ids(values, limit=MAX_BATCH):
 
 def owner(task_id):
     return Run.objects.filter(task_id=str(task_id)).order_by('-created_at').first()
+
+
+def _live(task_id):
+    """Refuse to set a run's task working again outside its engagement's window, as the run pages do."""
+    if why := blocked(ident(task_id)):
+        raise ArtexError(f'task {task_id} stays paused: {why}')
+
+
+def _evidence(task_id, what):
+    if run := owner(ident(task_id)):
+        raise ArtexError(f'task {task_id} belongs to run {run.key}, whose evidence {what} would delete')
 
 
 def _seg(task_id, *rest):
@@ -131,6 +143,9 @@ def control(actor, task_ids, action, client=None):
     if action not in CONTROL:
         raise ArtexError(f'unknown action {action!r}')
     task_ids = ids(task_ids)
+    if action != 'pause':
+        for t in task_ids:
+            _live(t)
     if len(task_ids) == 1:
         return write(actor, f'task.{action}', task_ids[0], {},
                      lambda c: c.call('POST', _seg(task_ids[0], 'control'), body={'action': action}), client)
@@ -231,17 +246,20 @@ def category(actor, name, category_id=None, delete_it=False, client=None):
 
 def add_goal(actor, task_id, goal, client=None):
     goal = text(goal, 'the goal', multiline=True)
+    _live(task_id)
     return write(actor, 'task.goal.add', ident(task_id), {'text': goal},
                  lambda c: c.call('POST', _seg(task_id, 'goals'), body={'text': goal}), client)
 
 
 def edit_goal(actor, task_id, goal_id, goal, client=None):
     goal = text(goal, 'the goal', multiline=True)
+    _live(task_id)
     return write(actor, 'task.goal.edit', ident(task_id), {'goal': ident(goal_id), 'text': goal},
                  lambda c: c.call('PATCH', _seg(task_id, 'goals', goal_id), body={'text': goal}), client)
 
 
 def waive_goal(actor, task_id, goal_id, reason, client=None):
+    _live(task_id)
     return write(actor, 'task.goal.waive', ident(task_id), {'goal': ident(goal_id), 'reason': reason},
                  lambda c: c.waive_goal(ident(task_id), ident(goal_id), reason), client)
 
@@ -308,9 +326,11 @@ def rule(actor, task_id, action, kind, pattern, note='', enabled=True, rule_id=N
     return write(actor, 'task.rule.save', ident(task_id), body, lambda c: c.call(method, segs, body=body), client)
 
 
-def delete_rule(actor, task_id, rule_id, client=None):
-    return write(actor, 'task.rule.delete', ident(task_id), {'rule': ident(rule_id)},
-                 lambda c: c.call('DELETE', _seg(task_id, 'intercept-rules', rule_id)), client)
+def delete_rule(actor, task_id, rule_id, reason, client=None):
+    """A block rule keeps the agents from a target, and enabled allow rules hold them to a list, so deleting
+    either lets them reach more: always a guardrail change."""
+    return weaken(actor, 'task.rule.delete', ident(task_id), reason, {'rule': ident(rule_id)},
+                  lambda c: c.call('DELETE', _seg(task_id, 'intercept-rules', rule_id)), client)
 
 
 # Intents and the main agent.
@@ -319,13 +339,18 @@ def intent_control(actor, task_id, intent_id, action, reason='', hard=False, cli
     if action not in INTENT_ACTIONS:
         raise ArtexError(f'unknown action {action!r}')
     body = {'action': action}
+    if action == 'resume':
+        _live(task_id)
     if action == 'cancel':
+        if hard:
+            _evidence(task_id, 'a hard cancel')
         body.update(reason=text(reason, 'a reason', 500), mode='hard' if hard else 'soft')
     return write(actor, f'intent.{action}', ident(task_id), {**body, 'intent': ident(intent_id)},
                  lambda c: c.call('POST', _seg(task_id, 'intents', intent_id, 'control'), body=body), client)
 
 
 def rerun(actor, task_id, intent_id=None, client=None):
+    _live(task_id)
     segs = _seg(task_id, 'intents', intent_id, 'rerun') if intent_id else _seg(task_id, 'intents', 'rerun-blocked')
     return write(actor, 'intent.rerun', ident(task_id), {'intent': intent_id and ident(intent_id) or 'blocked'},
                  lambda c: c.call('POST', segs), client)
