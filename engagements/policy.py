@@ -115,15 +115,14 @@ def window_problem(e, now=None):
     return ''
 
 
-_HOSTNAME = re.compile(r'^[a-z0-9_*](?:[a-z0-9_.*-]{0,252})\Z')
-
-
 def _scope_host(value):
-    """The domain of a scope row exactly as ARTEX will store it, or '' when it is not a plain host name. ARTEX
-    splits off anything after a colon as a port without checking it, so a value with a colon or brackets could be
-    stored as a different host than the one checked here; those are refused."""
+    """The domain a scope row reaches as ARTEX will use it, or '' when it is not a plain host name. ARTEX splits
+    off anything after a colon as a port without checking it, so a value with a colon or brackets could be stored
+    as a different host than the one checked here; those are refused. A leading *. reaches the domain itself, as
+    ARTEX's egress grants strip it."""
     host = value.strip().lower().rstrip('.')
-    return host if _HOSTNAME.match(host) and '..' not in host else ''
+    host = host[2:] if host.startswith('*.') else host
+    return host if _NAME.match(host) else ''
 
 
 def _widest_root(value):
@@ -157,10 +156,13 @@ def check(slug, base_url, hosts, scope_rows, rules, now=None):
             raise OutOfBounds(f'{h} is outside the scope of engagement {e.slug}')
     for s in scope_rows:
         kind, value = s.get('kind'), str(s.get('value') or '')
+        if kind in DOMAIN_SCOPE and not _scope_host(value):
+            raise OutOfBounds(f'scope row {kind} {value} is not a plain host name: use letters, digits, hyphens and '
+                              'dots, with no port, brackets or wildcard inside')
         if kind == 'root_domain':
-            ok = bool(_scope_host(value)) and _allows_domain(e, _widest_root(value))
+            ok = _allows_domain(e, _widest_root(value))
         elif kind in DOMAIN_SCOPE:
-            ok = bool(_scope_host(value)) and _allows_domain(e, _scope_host(value))
+            ok = _allows_domain(e, _scope_host(value))
         elif kind in ('ip', 'cidr'):
             try:
                 ok = _allows_net(e, value)

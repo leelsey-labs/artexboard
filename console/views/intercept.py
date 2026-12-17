@@ -145,8 +145,8 @@ def _json(request, title, kind, read, apply, loosens, intro):
 @member
 def judge_edit(request):
     return _json(request, 'The model judge', dict, svc.judge, svc.set_judge, svc.judge_loosens,
-                 'The judge lets a model decide held calls. Turning it on, or letting it allow when it fails or '
-                 'times out, takes a person out of the decision.')
+                 'The judge lets a model decide calls no rule matches; while it is off, ARTEX lets them run. Any '
+                 'change while it is on, or turning it off, is a guardrail change.')
 
 
 @member

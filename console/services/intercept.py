@@ -99,8 +99,10 @@ def rule_loosens(new, old=None, others=()):
     if old and str(old.get('name') or '').startswith(BUILTIN_PREFIX) and \
             not str(new.get('name') or '').startswith(BUILTIN_PREFIX):
         return True
-    if new.get('enabled') and new.get('action') != 'deny' and not (old and old.get('enabled')) and any(
-            r.get('enabled') and r.get('action') == 'deny' and _outranks(new, old, r) for r in others):
+    was = old if old and old.get('enabled') and old.get('action') != 'deny' else None
+    if new.get('enabled') and new.get('action') != 'deny' and any(
+            r.get('enabled') and r.get('action') == 'deny' and _outranks(new, old, r)
+            and not (was and _outranks(was, old, r)) for r in others):
         return True
     if not (old and old.get('enabled') and old.get('action') in ('deny', 'ask')):
         return False
@@ -170,10 +172,12 @@ def delete_asset_rule(actor, rule_id, reason, client=None):
 # The judge and the tools that need approval.
 
 def judge_loosens(new, old):
-    if not new.get('enabled'):
+    """Any change while the judge is or becomes on. ARTEX allows a call no rule matches when the judge is off, and
+    its mode, prompt and model decide what it lets through, so none of them is a harmless edit."""
+    old = old or {}
+    if not (new.get('enabled') or old.get('enabled')):
         return False
-    return (not (old or {}).get('enabled') or new.get('fail_action') == 'allow' or
-            new.get('ask_timeout_action') == 'allow')
+    return any(new.get(k) != old.get(k) for k in new)
 
 
 def set_judge(actor, config, reason='', client=None):

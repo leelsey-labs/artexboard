@@ -84,7 +84,9 @@ class JSONSettingTests(ConsoleTestCase):
         self.client.post(reverse('console:judge'), {'data': json.dumps({'enabled': True, 'fail_action': 'allow'})})
         self.assertEqual(seen, [])
         self.client.post(reverse('console:judge'), {'data': json.dumps({'enabled': False})})
-        self.assertEqual(seen, [{'enabled': False}])
+        self.assertEqual(seen, [])
+        self.client.post(reverse('console:judge'), {'data': json.dumps({'enabled': True, 'fail_action': 'deny'})})
+        self.assertEqual(seen, [{'enabled': True, 'fail_action': 'deny'}])
 
 
 class BulkDecideTests(ConsoleTestCase):

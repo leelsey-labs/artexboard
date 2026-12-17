@@ -157,3 +157,35 @@ class ThirdReviewTests(ConsoleTestCase):
         self.stub('GET /api/tasks/77', TASK)
         r = self.client.get(self.url('task_sessions', '77') + '?intent=²')
         self.assertNotContains(r, 'intent #²')
+
+
+class FourthReviewTests(ConsoleTestCase):
+    def test_an_allow_rule_turned_ask_above_a_deny_is_a_guardrail_change(self):
+        allow = {**DENY, 'id': 2, 'name': 'ok rm', 'action': 'allow', 'priority': -10}
+        self.stub('GET /api/intercept/rules', {'rules': [DENY, allow]})
+        put = self.stub('PUT /api/intercept/rules/2', {'id': 2})
+        body = {**{k: str(v) for k, v in allow.items() if k != 'id'}, 'enabled': 'on', 'timeout_enabled': '',
+                'action': 'ask', 'priority': '10'}
+        self.client.post(reverse('console:rule_edit', args=['2']), body)
+        self.assertEqual(put, [])
+        self.client.post(reverse('console:rule_edit', args=['2']), {**body, 'priority': '-10'})
+        self.assertEqual(len(put), 1)
+
+    def test_changing_an_enabled_judge_is_a_guardrail_change(self):
+        from ..services.intercept import judge_loosens
+        on = {'enabled': True, 'mode': 'closed', 'prompt': 'deny writes', 'fail_action': 'deny'}
+        for new in ({**on, 'enabled': False}, {**on, 'mode': 'freeform'}, {**on, 'prompt': 'x'}):
+            self.assertTrue(judge_loosens(new, on), new)
+        self.assertFalse(judge_loosens(dict(on), on))
+        self.assertFalse(judge_loosens({'enabled': False, 'prompt': 'x'}, {'enabled': False}))
+
+    def test_wildcards_check_the_domain_and_bad_names_say_why(self):
+        self.active_run()
+        open_engagement('acme', scope=[{'kind': 'domain', 'value': 'example.test'}],
+                        exclusions=[{'kind': 'host', 'value': 'admin.example.test'}])
+        seen = self.stub('POST /api/tasks/42/scope', {'id': 1})
+        self.client.post(self.url('scope_add', '42'), {'kind': 'subdomain', 'value': '*.example.test'})
+        r = self.client.post(self.url('scope_add', '42'), {'kind': 'subdomain', 'value': 'a-.example.test'},
+                             follow=True)
+        self.assertEqual(seen, [])
+        self.assertContains(r, 'not a plain host name')
