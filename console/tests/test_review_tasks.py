@@ -310,3 +310,25 @@ class TrafficEvidenceTests(ConsoleTestCase):
         self.assertEqual((len(everything), len(pruned)), (1, 1))
         self.assertTrue(self.entries('guardrail.traffic.delete_all'))
         self.assertEqual(self.client.get(self.url('system_test', 'python')).status_code, 405)
+
+
+class WorkspaceRoundFiveTests(ConsoleTestCase):
+    def setUp(self):
+        super().setUp()
+        self.active_run()
+        self.stub('GET /api/workspace/list', lambda req: {'path': req.params().get('path', ''), 'entries': []})
+        self.deleted = self.stub('DELETE /api/workspace/delete', {'ok': True})
+        self.written = self.stub('POST /api/workspace/write', {'ok': True})
+
+    def test_a_file_that_links_to_evidence_is_not_written(self):
+        self.stub('GET /api/workspace/read', lambda req: {'path': {'note.txt': 'evidence/proof.txt'}.get(
+            req.params()['path'], req.params()['path']), 'content': ''})
+        self.client.post(self.url('workspace_edit'), {'path': 'note.txt', 'content': 'x'})
+        self.client.post(self.url('workspace_edit'), {'path': 'mine.txt', 'content': 'x'})
+        self.assertEqual([w['path'] for w in self.written], ['mine.txt'])
+
+    def test_unicode_case_folding_and_spills_are_covered(self):
+        for path in ('taſks/42', 'TAſKS/42/x', 'spill', 'spill/tasks', 'spill/tasks/42', 'Spill/Tasks/42/out'):
+            self.client.post(self.url('workspace_delete'), {'path': path})
+        self.client.post(self.url('workspace_delete'), {'path': 'spill/tasks/77'})
+        self.assertEqual([d['path'] for d in self.deleted], ['spill/tasks/77'])
