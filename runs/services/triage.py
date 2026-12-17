@@ -17,10 +17,11 @@ MAX_NOTE_RUNES = 2000
 
 
 def triage(actor, run_ref, finding_id, *, cvss='', cwe=(), owasp=(), exclude=None, clear_class=False, note='',
-           due_at=None):
+           due_at=None, category=None):
     """Set any of: a CVSS v3.1 vector, CWE ids, OWASP ids (replacing the suggestion), exclusion from reports
-    (exclude True or False; None leaves it), clear_class to drop classes set at triage, and a reviewer note."""
-    from reports.classify import valid_cwe, valid_owasp
+    (exclude True or False; None leaves it), clear_class to drop classes set at triage, a reviewer note, and a
+    report category (one of the configured categories; '' clears it, None leaves it)."""
+    from reports.classify import active, valid_cwe, valid_owasp
     from reports.cvss import cvss_score
 
     cvss, cwe, owasp = (cvss or '').strip(), list(cwe or ()), list(owasp or ())
@@ -36,6 +37,13 @@ def triage(actor, run_ref, finding_id, *, cvss='', cwe=(), owasp=(), exclude=Non
     for o in owasp:
         if not valid_owasp(o):
             raise InvalidInput(f'invalid OWASP id {o!r} (want A03:2021 or API1:2023)')
+    if category:
+        try:
+            known = active()['categories']
+        except ValueError as exc:
+            raise InvalidInput(f'classification.json: {exc}') from None
+        if category not in known:
+            raise InvalidInput(f'unknown category {category!r}')
     note = (note or '').strip()
     if len(note) > MAX_NOTE_RUNES:
         raise InvalidInput(f'note exceeds {MAX_NOTE_RUNES} characters')
@@ -45,7 +53,8 @@ def triage(actor, run_ref, finding_id, *, cvss='', cwe=(), owasp=(), exclude=Non
         raise ServiceError(f'run {run.key} has no finding {finding_id}')
     detail = {'run_key': run.key, 'cvss': cvss, 'cwe': ','.join(cwe), 'owasp': ','.join(owasp),
               'exclude': 'true' if exclude is True else '', 'include': 'true' if exclude is False else '',
-              'clear_class': 'true' if clear_class else '', 'note': note, 'due_at': due_at}
+              'clear_class': 'true' if clear_class else '', 'note': note, 'due_at': due_at,
+              'category': category, 'clear_category': 'true' if category == '' else ''}
     if not any(v for k, v in detail.items() if k != 'run_key'):
         raise InvalidInput('triage needs at least one change')
 
@@ -64,6 +73,8 @@ def triage(actor, run_ref, finding_id, *, cvss='', cwe=(), owasp=(), exclude=Non
                 f.exclude = exclude
             if note:
                 f.triage_note = note
+            if category is not None:
+                f.category = category
             if due_at:
                 f.due_at = due_at
             f.triaged_by, f.triaged_at = actor, timezone.now()

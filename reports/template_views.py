@@ -1,7 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Leelsey
 # SPDX-License-Identifier: MIT
 
-"""Pages for report templates: list, write or upload, check, preview against a run, delete."""
+"""Pages for report templates (list, write or upload, check, preview against a run, delete) and for the
+classification rules and categories."""
+
+import json
 
 from django import forms
 from django.contrib import messages
@@ -15,7 +18,7 @@ from core.access import member, need
 from core.pages import form_page
 from runs.models import Run
 
-from . import library
+from . import classify, library
 from .render import DEFAULT_ID, DEFAULT_VERSION, MAX_TEMPLATE_BYTES, TEMPLATE_ID
 from .snapshot import ReportError
 from .views import inline_html
@@ -159,3 +162,48 @@ def template_delete(request, tid):
     return form_page(request, form, 'Delete report template', subject=tid, back=back, submit='Delete template',
                      danger=True, intro='Reports already published with it keep their files and their recorded '
                                         'template name. It is no longer offered when publishing.')
+
+
+class ClassificationForm(forms.Form):
+    data = forms.CharField(label='classification.json', strip=False, max_length=classify.MAX_FILE_BYTES,
+                           widget=forms.Textarea(attrs={'rows': 28, 'class': 'mono', 'spellcheck': 'false'}))
+
+    def clean_data(self):
+        try:
+            return classify.validate(json.loads(self.cleaned_data['data']))
+        except json.JSONDecodeError as exc:
+            raise forms.ValidationError(f'not valid JSON: {exc}') from None
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from None
+
+
+@member
+def classification(request):
+    need(request, PERM)
+    back = reverse('reports:templates')
+    custom = classify.path().exists()
+    try:
+        current = classify.active()
+    except ValueError as exc:
+        messages.error(request, f'classification.json cannot be used: {exc}')
+        current = classify.builtin()
+    reset = request.method == 'POST' and request.POST.get('action') == 'reset'
+    form = ClassificationForm(None if reset else request.POST or None,
+                              initial={'data': json.dumps(current, ensure_ascii=False, indent=2)})
+    if request.method == 'POST' and (reset or form.is_valid()):
+        try:
+            if reset:
+                library.reset_classification(request.user.get_username())
+                messages.success(request, 'Back to the built-in rules and categories.')
+            else:
+                library.save_classification(request.user.get_username(), form.cleaned_data['data'])
+                messages.success(request, 'Saved the classification. New reports and triage use it.')
+            return redirect('reports:classification')
+        except OutcomeNotLogged as exc:
+            messages.warning(request, str(exc))
+            return redirect('reports:classification')
+        except (ReportError, AuditError, OSError) as exc:
+            form.add_error(None, str(exc))
+    return TemplateResponse(request, 'reports/classification.html', {
+        'title': 'Classification', 'form': form, 'back': back, 'custom': custom},
+        status=400 if request.method == 'POST' else 200)

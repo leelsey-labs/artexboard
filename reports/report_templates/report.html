@@ -55,6 +55,10 @@ footer { margin-top: 3rem; color: #555; font-size: 13px; }
 <tr><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Verified</th><th>Unverified</th></tr>
 <tr><td>{{ counts.critical }}</td><td>{{ counts.high }}</td><td>{{ counts.medium }}</td><td>{{ counts.low }}</td><td>{{ counts.verified }}</td><td>{{ counts.unverified }}</td></tr>
 </table>
+{% if categories %}<table>
+<tr><th>Category</th><th>Findings</th></tr>
+{% for c in categories %}<tr><td>{{ c.name }}</td><td>{{ c.findings|length }}</td></tr>{% endfor %}
+</table>{% endif %}
 {% if counts.unverified %}<p>Findings marked <span class="unverified">unverified</span> were reported by the automated assessment but not independently confirmed.</p>{% endif %}
 
 {% if coverage.enabled %}<p>Coverage: {{ coverage.tested }} of {{ coverage.denominator }} test cells{% if coverage.pct %} ({{ coverage.pct }} %){% endif %}, {% if coverage.complete %}complete{% else %}<code>{{ coverage.state }}</code>{% endif %}.</p>{% endif %}
@@ -83,6 +87,7 @@ footer { margin-top: 3rem; color: #555; font-size: 13px; }
 <li><strong>Severity:</strong> <code>{{ f.severity }}</code>; <strong>CVSS v3.1:</strong> {{ f.cvss_score }}{% if f.cvss_vector %} (<code>{{ f.cvss_vector }}</code>){% endif %}</li>
 <li><strong>Verification:</strong> <code>{{ f.verification }}</code>{% if not f.verified %} <span class="unverified">(unverified)</span>{% endif %}; proof-of-exploit level {{ f.poe_level }}</li>
 <li><strong>Class:</strong> <code>{{ f.vulnclass }}</code>{% if f.cwe %}; {{ f.cwe|join:", " }}{% endif %}{% if f.owasp %}; {{ f.owasp|join:", " }}{% endif %} ({{ f.class_source }})</li>
+<li><strong>Category:</strong> {% if f.category %}{{ f.category }} ({{ f.category_source }}){% else %}none{% endif %}</li>
 <li><strong>ARTEX finding:</strong> <code>{{ f.id }}</code>, revision {{ f.revision }}</li>
 {% if f.due %}<li><strong>Fix by:</strong> {{ f.due }}</li>{% endif %}
 {% if f.triage_note %}<li><strong>Reviewer note:</strong> {{ f.triage_note }}</li>{% endif %}

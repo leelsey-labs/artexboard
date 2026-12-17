@@ -9,6 +9,7 @@ app_name = 'reports'
 
 urlpatterns = [
     path('', views.report_list, name='list'),
+    path('classification/', template_views.classification, name='classification'),
     path('templates/', template_views.template_list, name='templates'),
     path('templates/new/', template_views.template_edit, name='template_new'),
     path('templates/<str:tid>/', template_views.template_edit, name='template_edit'),

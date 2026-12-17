@@ -54,6 +54,7 @@
       <tr><th scope="row">CVSS</th><td>{% if f.cvss_score is not None %}<span class="num">{{ f.cvss_score }}</span> <span class="id">{{ f.cvss_vector }}</span>{% else %}not scored{% endif %}</td></tr>
       <tr><th scope="row">CWE</th><td>{{ f.cwe|join:", "|default:"–" }}</td></tr>
       <tr><th scope="row">OWASP</th><td>{{ f.owasp|join:", "|default:"–" }}</td></tr>
+      <tr><th scope="row">Category</th><td>{{ f.category|default:"–" }}</td></tr>
       <tr><th scope="row">Status in ARTEX</th><td>{{ d.status|default:"–" }}{% if d.report_state and d.report_state != 'none' %}, report {{ d.report_state }}{% endif %}</td></tr>
       {% if f.due_at %}<tr><th scope="row">Fix due</th><td>{{ f.due_at|date:"Y-m-d" }}{% if overdue %} {{ "overdue"|badge:"red" }}{% endif %}</td></tr>{% endif %}
       <tr><th scope="row">ARTEX class</th><td>{{ d.vulnclass|default:"–" }}</td></tr>

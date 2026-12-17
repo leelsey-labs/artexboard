@@ -15,7 +15,7 @@ from core.text import clean
 from runs.models import Run
 from runs.services.ingest import guard_text
 
-from .classify import classify, words
+from .classify import active, suggest, words
 from .cvss import CVSSError, cvss_score
 
 MAX_SECTIONS = 40
@@ -81,6 +81,10 @@ def build(run, baseline=None, summary=''):
     the executive summary its publisher wrote."""
     if baseline is not None and baseline.engagement != run.engagement:
         raise ReportError(f'baseline run {baseline.key} belongs to another engagement')
+    try:
+        classification = active()
+    except ValueError as exc:
+        raise ReportError(f'classification.json cannot be used: {exc}') from None
     findings = _load(run)
     included, excluded = [], []
     for f in findings:
@@ -88,7 +92,7 @@ def build(run, baseline=None, summary=''):
         if reason:
             excluded.append(_ref(f, reason))
         else:
-            included.append(_view(f))
+            included.append(_view(f, classification))
     # Stable: severity first, then the higher CVSS score.
     included.sort(key=lambda p: (_rank(p[0]['severity']), -p[1]))
     views = [v for v, _ in included]
@@ -101,6 +105,7 @@ def build(run, baseline=None, summary=''):
     if excluded:
         s['excluded'] = excluded
     s['counts'] = counts
+    s['categories'] = _group(views, classification['categories'])
     if baseline is not None:
         s['changes'] = _compare(baseline.key, views, _load(baseline))
     gate_failures = gate(run, findings, views)
@@ -225,7 +230,19 @@ def _ref(f, reason=''):
     return ref
 
 
-def _view(f):
+def _group(views, names):
+    """Findings by category, in the configured order, then any category no longer configured, then none."""
+    by = {}
+    for v in views:
+        by.setdefault(v['category'], []).append(v['id'])
+    order = [n for n in names if n in by] + sorted(n for n in by if n and n not in names)
+    out = [{'name': n, 'findings': by[n]} for n in order]
+    if '' in by:
+        out.append({'name': 'Uncategorised', 'findings': by['']})
+    return out
+
+
+def _view(f, classification):
     """One included finding and its CVSS score for ordering (-1 when not scored)."""
     d = f.data or {}
     v = {
@@ -247,7 +264,9 @@ def _view(f):
         except CVSSError as exc:
             raise ReportError(f'finding {f.finding_id}: {exc}') from exc
         v['cvss_vector'], v['cvss_score'] = f.cvss_vector, f'{score:.1f}'
-    cwe, owasp = classify(d.get('vulnclass'))
+    cwe, owasp, category = suggest(d.get('vulnclass'), classification)
+    v['category'] = f.category or category
+    v['category_source'] = 'triage' if f.category else 'suggested' if category else 'none'
     suggested = bool(cwe or owasp)
     triaged = bool(f.cwe or f.owasp)
     if f.cwe:

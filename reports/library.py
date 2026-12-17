@@ -11,6 +11,7 @@ from django.template.loader_tags import ExtendsNode, IncludeNode
 
 from audit.log import Log
 
+from .classify import path as classification_path
 from .render import (DEFAULT_DIR, DEFAULT_ID, MAX_TEMPLATE_BYTES, TEMPLATE_ID, ReportTemplate, _read, load_template,
                      render, template_root, write_atomic)
 from .snapshot import ReportError, build
@@ -118,3 +119,23 @@ def delete(actor, tid):
             (d / name).unlink(missing_ok=True)
         d.rmdir()
     Log(actor).do('report.template.delete', tid, {}, apply)
+
+
+def save_classification(actor, data):
+    """Write already validated rules and categories to DATA_DIR/classification.json."""
+    body = (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode()
+    p = classification_path()
+    detail = {'sha256': hashlib.sha256(body).hexdigest(), 'rules': len(data['rules']),
+              'categories': len(data['categories'])}
+
+    def apply():
+        p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        write_atomic(p, body)
+    Log(actor).do('report.classification.save', p.name, detail, apply)
+
+
+def reset_classification(actor):
+    p = classification_path()
+    if not p.exists():
+        raise ReportError('the built-in rules are already in use')
+    Log(actor).do('report.classification.reset', p.name, {}, lambda: p.unlink())

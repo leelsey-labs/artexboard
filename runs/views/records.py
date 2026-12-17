@@ -171,13 +171,19 @@ def triage(request, pk):
     f = get_object_or_404(Finding.objects.select_related('run'), pk=pk)
     initial = {'cvss': f.cvss_vector, 'cwe': ', '.join(f.cwe), 'owasp': ', '.join(f.owasp), 'note': f.triage_note,
                'due_at': f.due_at}
-    form = TriageForm(request.POST or None, initial=initial)
+    from reports.classify import active
+    try:
+        categories = active()['categories']
+    except ValueError as exc:
+        categories = []
+        messages.error(request, f'classification.json cannot be used: {exc}')
+    form = TriageForm(request.POST or None, initial=initial, categories=categories, current=f.category)
     if request.method == 'POST' and form.is_valid():
         d = form.cleaned_data
         try:
             services.triage(actor(request), f.run.key, f.finding_id, cvss=d['cvss'], cwe=d['cwe'],
                             owasp=d['owasp'], exclude=d['exclude'], clear_class=d['clear_class'], note=d['note'],
-                            due_at=d['due_at'])
+                            due_at=d['due_at'], category=d['category'])
             messages.success(request, f'Saved triage for finding {f.finding_id}.')
             return redirect('runs:finding', f.pk)
         except FAILURES as exc:
@@ -186,6 +192,7 @@ def triage(request, pk):
     return form_page(request, form, 'Triage a finding', subject=name or f'Finding {f.finding_id}',
                      back=reverse('runs:finding', args=[f.pk]), submit='Save triage',
                      facts=[('Finding', f'{f.finding_id} {name}'.strip()), ('Run', f.run.key),
-                            ('ARTEX severity', str(f.data.get('severity') or 'unrated'))],
+                            ('ARTEX severity', str(f.data.get('severity') or 'unrated')),
+                            ('Category', f.category or 'none set')],
                      intro='ARTEX has no CVSS and only free-text classes, so these are set by a person. '
                            'Excluded findings stay out of reports.')

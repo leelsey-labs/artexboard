@@ -181,6 +181,7 @@ class Finding(models.Model):
     cvss_score = models.FloatField(null=True, blank=True)
     cwe = models.JSONField(default=list, blank=True)
     owasp = models.JSONField(default=list, blank=True)
+    category = models.CharField(max_length=80, blank=True, help_text='Report category set at triage.')
     exclude = models.BooleanField(default=False)
     triage_note = models.TextField(blank=True)
     triaged_by = models.CharField(max_length=150, blank=True)

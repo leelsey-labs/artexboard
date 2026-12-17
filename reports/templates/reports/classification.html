@@ -1,0 +1,22 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header">
+  <div><h1>Classification {% if custom %}{{ "custom"|badge:"green" }}{% else %}{{ "built in"|badge:"quiet" }}{% endif %}</h1><p class="subtitle"><a href="{{ back }}">Report templates</a></p></div>
+</div>
+<section class="card">
+  <form method="post" class="stack" novalidate>{% csrf_token %}
+    <p class="form-note muted">ARTEX names each finding's class in free text. The first rule whose keywords appear in it suggests CWE ids, OWASP ids and a category; triage overrides any of them. <code>categories</code> is the list triage offers and the order reports group findings in. Keywords match whole words, ignoring case and punctuation. Saving and resetting are audited; published reports keep the classes they were made with.</p>
+    {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="form-grid">{% for field in form.visible_fields %}{% include "partials/field.html" %}{% endfor %}</div>
+    <div class="actions">
+      <button type="submit" class="btn" name="action" value="save">Save</button>
+      {% if custom %}<button type="submit" class="btn danger" name="action" value="reset">Reset to built-in</button>{% endif %}
+      <a class="btn light" href="{{ back }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

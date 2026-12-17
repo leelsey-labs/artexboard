@@ -33,7 +33,11 @@
 |---:|---:|---:|---:|---:|---:|
 | {{ counts.critical }} | {{ counts.high }} | {{ counts.medium }} | {{ counts.low }} | {{ counts.verified }} | {{ counts.unverified }} |
 
-{% if counts.unverified %}Findings marked **unverified** were reported by the automated assessment but not independently confirmed.
+{% if categories %}By category:
+
+{% for c in categories %}- {{ c.name }}: {{ c.findings|length }} ({% for i in c.findings %}{% if not forloop.first %}, {% endif %}{{ i|code }}{% endfor %})
+{% endfor %}
+{% endif %}{% if counts.unverified %}Findings marked **unverified** were reported by the automated assessment but not independently confirmed.
 
 {% endif %}{% if coverage.enabled %}Coverage: {{ coverage.tested }} of {{ coverage.denominator }} test cells{% if coverage.pct %} ({{ coverage.pct }} %){% endif %}, {% if coverage.complete %}complete{% else %}{{ coverage.state|code }}{% endif %}.
 
@@ -72,6 +76,7 @@ Goals:
 - **Severity:** {{ f.severity|code }}; **CVSS v3.1:** {{ f.cvss_score }}{% if f.cvss_vector %} ({{ f.cvss_vector|code }}){% endif %}
 - **Verification:** {{ f.verification|code }}{% if not f.verified %} (**unverified**){% endif %}; proof-of-exploit level {{ f.poe_level }}
 - **Class:** {{ f.vulnclass|code }}{% if f.cwe %}; {{ f.cwe|join:", " }}{% endif %}{% if f.owasp %}; {{ f.owasp|join:", " }}{% endif %} ({{ f.class_source }})
+- **Category:** {% if f.category %}{{ f.category }} ({{ f.category_source }}){% else %}none{% endif %}
 - **ARTEX finding:** {{ f.id|code }}, revision {{ f.revision }}
 {% if f.due %}- **Fix by:** {{ f.due }}
 {% endif %}{% if f.triage_note %}- **Reviewer note:** {{ f.triage_note|code }}
