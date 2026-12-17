@@ -1,0 +1,12 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>{{ title }}</h1><p class="subtitle">Raw contents, cookies and tokens included. This reading is in the audit log.</p></div>
+  {% if can_replay and req.url %}<div class="actions"><a class="btn light" href="{% url 'console:replay' %}?method={{ req.method|urlencode }}&url={{ req.url|urlencode }}">Replay…</a></div>{% endif %}</div>
+{% include "console/nav.html" %}{% include "console/data/subnav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the exchange: {{ error }}</p>{% else %}
+<section class="card"><pre class="text">{{ body }}</pre></section>{% endif %}
+{% endblock %}

@@ -1,0 +1,13 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% block body_attrs %} data-refresh="15"{% endblock %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>ARTEX log</h1><p class="subtitle">The latest 500 lines, read again every 15 seconds.</p></div></div>
+{% include "console/nav.html" %}{% include "console/data/subnav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the log: {{ error }}</p>{% endif %}
+<section class="card" data-live id="log"><pre class="text">{% for l in lines %}{{ l }}
+{% empty %}The log is empty.{% endfor %}</pre></section>
+{% endblock %}

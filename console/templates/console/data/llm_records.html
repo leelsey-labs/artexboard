@@ -1,0 +1,19 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>LLM records</h1><p class="subtitle">Every model call ARTEX made. Opening one shows the full prompt and reply, and is recorded.</p></div></div>
+{% include "console/nav.html" %}{% include "console/data/subnav.html" %}
+<form method="get" class="filters inline-fields"><label for="f-task" class="sr-only">Task</label><input id="f-task" name="task" value="{{ task }}" placeholder="Task id" size="8"><label for="f-model" class="sr-only">Model</label><input id="f-model" name="model" value="{{ model }}" placeholder="Model"><button class="btn light small">Filter</button>
+  {% if can_delete and task %}<a class="small" href="{% url 'console:llm_delete' task %}">Delete this task’s records…</a>{% endif %}</form>
+{% if error %}<p class="form-errors" role="alert">Could not read the records: {{ error }}</p>{% endif %}
+<section class="card"><div class="table-wrap"><table class="stack-sm">
+  <thead><tr><th scope="col">Call</th><th scope="col">Model</th><th scope="col">Tokens</th><th scope="col">Status</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td data-label="Call"><a class="id" href="{% url 'console:llm_record' r.id %}">#{{ r.id }}</a> <span class="muted small">{{ r.ts }} · {{ r.worker }}{% if r.task_id %} · task {{ r.task_id }}{% endif %}</span></td><td data-label="Model">{{ r.model }} <span class="muted small">{{ r.profile_name }}</span></td><td data-label="Tokens" class="num">{{ r.input_tokens }} in, {{ r.output_tokens }} out</td><td data-label="Status">{{ r.status }}{% if r.error %}<div class="danger-text small">{{ r.error|truncatechars:200 }}</div>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="4" class="empty">No records.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if page > 1 or more %}<nav class="pagination">{% if page > 1 %}<a href="?task={{ task|urlencode }}&model={{ model|urlencode }}&page={{ page|add:-1 }}">Newer</a>{% endif %} <span class="muted">{{ total }} in all</span> {% if more %}<a href="?task={{ task|urlencode }}&model={{ model|urlencode }}&page={{ page|add:1 }}">Older</a>{% endif %}</nav>{% endif %}
+</section>
+{% endblock %}

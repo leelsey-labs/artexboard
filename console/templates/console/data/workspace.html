@@ -1,0 +1,21 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Workspace</h1><p class="subtitle"><a href="{% url 'console:workspace' %}">/</a>{% for name, p in crumbs %}<a href="{% url 'console:workspace' %}?path={{ p|urlencode }}">{{ name }}</a>/{% endfor %}</p></div>
+  {% if can_write %}<div class="actions"><a class="btn light" href="{% url 'console:workspace_upload' %}?path={{ path|urlencode }}">Upload…</a><a class="btn light" href="{% url 'console:workspace_edit' %}?path={{ path|urlencode }}{% if path %}/{% endif %}new.txt">New file…</a></div>{% endif %}</div>
+{% include "console/nav.html" %}{% include "console/data/subnav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the workspace: {{ error }}</p>{% endif %}
+<section class="card">
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr><th scope="col">Name</th><th scope="col">Size</th><th scope="col">Changed</th>{% if can_write %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>{% for e in entries %}<tr><td data-label="Name">{% if e.dir %}<a href="{% url 'console:workspace' %}?path={{ e.path|urlencode }}">{{ e.name }}/</a>{% elif can_raw %}<a href="{% url 'console:workspace_file' %}?path={{ e.path|urlencode }}">{{ e.name }}</a> · <a class="small" href="{% url 'console:workspace_download' %}?path={{ e.path|urlencode }}">download</a>{% else %}{{ e.name }}{% endif %}</td>
+      <td data-label="Size" class="num">{% if not e.dir %}{{ e.size|filesizeformat }}{% endif %}</td><td data-label="Changed" class="small">{{ e.mtime }}</td>
+      {% if can_write %}<td data-label="Actions"><a class="small" href="{% url 'console:workspace_delete' %}?path={{ e.path|urlencode }}">Delete…</a></td>{% endif %}</tr>
+    {% empty %}<tr><td colspan="4" class="empty">Empty.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if can_write %}<form method="post" action="{% url 'console:workspace_mkdir' %}" class="inline-fields">{% csrf_token %}<label for="mk">New folder</label><input id="mk" name="path" value="{{ path }}{% if path %}/{% endif %}" maxlength="1024" required><button class="btn light small">Make</button></form>{% endif %}
+</section>
+{% endblock %}

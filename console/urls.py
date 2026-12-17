@@ -3,7 +3,7 @@
 
 from django.urls import path
 
-from .views import archives, index, intercept, sessions, tasks
+from .views import archives, assets, index, intercept, records, sessions, tasks, traffic, traffic_rules, workspace
 
 app_name = 'console'
 
@@ -28,6 +28,35 @@ urlpatterns = [
     path('intercept/tools/', intercept.tools_edit, name='tools'),
     path('intercept/exemptions/', intercept.exemptions_edit, name='exemptions'),
     path('intercept/pending/<str:approval_id>/always-allow/', intercept.always_allow, name='always_allow'),
+    path('traffic/', traffic.traffic_list, name='traffic'),
+    path('traffic/export/', traffic.export, name='traffic_export'),
+    path('traffic/import/', traffic.import_har, name='traffic_import'),
+    path('traffic/replay/', traffic.replay, name='replay'),
+    path('traffic/delete/host/', traffic.delete_host, name='traffic_delete_host'),
+    path('traffic/delete/all/', traffic.delete_all, name='traffic_delete_all'),
+    path('traffic/rules/', traffic_rules.overview, name='traffic_rules'),
+    path('traffic/rules/<slug:kind>/add/', traffic_rules.edit, name='traffic_rule_add'),
+    path('traffic/rules/<slug:kind>/<str:rule_id>/', traffic_rules.edit, name='traffic_rule_edit'),
+    path('traffic/rules/<slug:kind>/<str:rule_id>/<slug:what>/', traffic_rules.action, name='traffic_rule_action'),
+    path('traffic/<str:exchange_id>/', traffic.exchange, name='exchange'),
+    path('assets/', assets.asset_list, name='assets'),
+    path('assets/delete/', assets.asset_delete, name='asset_delete'),
+    path('companies/', assets.company_list, name='companies'),
+    path('companies/add/', assets.company_add, name='company_add'),
+    path('companies/<str:company_id>/scope/', assets.company_scope, name='company_scope'),
+    path('companies/<str:company_id>/delete/', assets.company_delete, name='company_delete'),
+    path('workspace/', workspace.browse, name='workspace'),
+    path('workspace/file/', workspace.view_file, name='workspace_file'),
+    path('workspace/download/', workspace.download, name='workspace_download'),
+    path('workspace/edit/', workspace.edit, name='workspace_edit'),
+    path('workspace/mkdir/', workspace.mkdir, name='workspace_mkdir'),
+    path('workspace/delete/', workspace.delete, name='workspace_delete'),
+    path('workspace/upload/', workspace.upload, name='workspace_upload'),
+    path('records/llm/', records.llm_records, name='llm_records'),
+    path('records/llm/<str:record_id>/', records.llm_record, name='llm_record'),
+    path('records/llm/task/<str:task_id>/delete/', records.llm_delete, name='llm_delete'),
+    path('records/commands/', records.commands, name='commands'),
+    path('records/log/', records.logs, name='logs'),
     path(T, tasks.detail, name='task'),
     path(T + 'do/<slug:action>/', tasks.task_do, name='task_do'),
     path(T + 'goals/<str:goal_id>/waive/', tasks.goal_waive, name='goal_waive'),

@@ -168,3 +168,18 @@ def check(slug, base_url, hosts, scope_rows, rules, now=None):
 def check_run(run, now=None):
     req = run.request or {}
     return check(run.engagement, run.base_url, run.hosts, run.scope, req.get('intercept_rules') or [], now)
+
+
+def covering(kind, value, now=None):
+    """The open, authorised engagement whose scope covers this target, or None. kind is host, domain, ip or
+    cidr."""
+    for e in Engagement.objects.filter(closed=False).exclude(authorisation_sha256=''):
+        if window_problem(e, now) or not e.scope:
+            continue
+        try:
+            if (kind == 'host' and allows_host(e, value)) or (kind == 'domain' and _allows_domain(e, value)) or \
+                    (kind in ('ip', 'cidr') and _allows_net(e, value)):
+                return e
+        except ValueError:
+            continue
+    return None

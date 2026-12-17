@@ -1,0 +1,34 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Traffic</h1><p class="subtitle">Requests and responses the proxy captured.</p></div>
+  <div class="actions">{% if can_raw %}<a class="btn light" href="{% url 'console:traffic_export' %}?{{ query }}">Export HAR</a>{% endif %}{% if can_manage %}<a class="btn light" href="{% url 'console:traffic_import' %}">Import HAR</a>{% endif %}{% if can_replay %}<a class="btn light" href="{% url 'console:replay' %}">Replay…</a>{% endif %}</div></div>
+{% include "console/nav.html" %}{% include "console/data/subnav.html" %}
+<form method="get" class="filters inline-fields">
+  <label for="f-host" class="sr-only">Host</label><input id="f-host" name="host" value="{{ f.host }}" placeholder="Host">
+  <label for="f-path" class="sr-only">Path</label><input id="f-path" name="path" value="{{ f.path }}" placeholder="Path">
+  <label for="f-method" class="sr-only">Method</label><input id="f-method" name="method" value="{{ f.method }}" placeholder="Method" size="7">
+  <label for="f-status" class="sr-only">Status</label><input id="f-status" name="status" value="{{ f.status }}" placeholder="Status" size="5">
+  <label for="f-task" class="sr-only">Task</label><input id="f-task" name="task_id" value="{{ f.task_id }}" placeholder="Task" size="6">
+  <label for="f-q" class="sr-only">Search</label><input id="f-q" name="q" value="{{ f.q }}" placeholder="Search">
+  <button class="btn light small">Filter</button>
+</form>
+{% if error %}<p class="form-errors" role="alert">Could not read the traffic: {{ error }}</p>{% elif not enabled %}<p class="muted">Traffic capture is off in ARTEX.</p>{% endif %}
+<section class="card">
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr><th scope="col">When</th><th scope="col">Request</th><th scope="col">Status</th><th scope="col">Size</th><th scope="col">Task</th></tr></thead>
+    <tbody>{% for x in rows %}<tr><td data-label="When" class="small">{{ x.ts }}</td>
+      <td data-label="Request">{{ x.method }} {% if can_raw %}<a class="id" href="{% url 'console:exchange' x.id %}">{{ x.url|truncatechars:140 }}</a>{% else %}<span class="id">{{ x.url|truncatechars:140 }}</span>{% endif %}{% if x.rewritten %} {{ "rewritten"|badge:"amber" }}{% endif %}</td>
+      <td data-label="Status" class="num">{{ x.status }}</td><td data-label="Size" class="num">{{ x.resp_len|filesizeformat }}</td>
+      <td data-label="Task">{% if x.task_id %}<a class="id" href="{% url 'console:task' x.task_id %}">#{{ x.task_id }}</a>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="empty">Nothing captured matches.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if page > 1 or more %}<nav class="pagination">{% if page > 1 %}<a href="?host={{ f.host|urlencode }}&path={{ f.path|urlencode }}&method={{ f.method|urlencode }}&status={{ f.status|urlencode }}&task_id={{ f.task_id|urlencode }}&q={{ f.q|urlencode }}&page={{ page|add:-1 }}">Newer</a>{% endif %} {% if more %}<a href="?host={{ f.host|urlencode }}&path={{ f.path|urlencode }}&method={{ f.method|urlencode }}&status={{ f.status|urlencode }}&task_id={{ f.task_id|urlencode }}&q={{ f.q|urlencode }}&page={{ page|add:1 }}">Older</a>{% endif %}</nav>{% endif %}
+</section>
+{% if can_manage %}<section class="card"><h2>Delete</h2>
+  <form method="post" action="{% url 'console:traffic_delete_host' %}" class="inline-fields" data-confirm="Delete all traffic of this host?">{% csrf_token %}<label for="del-host">Host</label><input id="del-host" name="host" required maxlength="253"><button class="btn danger small">Delete its traffic</button></form>
+  <p><a class="small" href="{% url 'console:traffic_delete_all' %}">Delete all traffic…</a></p></section>{% endif %}
+{% endblock %}

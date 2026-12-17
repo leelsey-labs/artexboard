@@ -1,0 +1,22 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Traffic rules</h1><p class="subtitle">Rewrites and hooks the proxy applies to traffic between the agents and the target.</p></div></div>
+{% include "console/nav.html" %}{% include "console/data/subnav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read ARTEX: {{ error }}</p>{% endif %}
+<section class="card"><h2>Rewrite rules</h2>
+  <ul class="items">{% for r in rewrite %}<li>{{ r.name }} {{ r.phase|badge }}{% if not r.enabled %} {{ "off"|badge }}{% endif %} <span class="muted small">priority {{ r.priority }}{% if r.note %} · {{ r.note }}{% endif %}</span>
+    {% if can_manage %} <a class="small" href="{% url 'console:traffic_rule_edit' 'rewrite' r.id %}">Edit</a> · <a class="small" href="{% url 'console:traffic_rule_action' 'rewrite' r.id r.enabled|yesno:'disable,enable' %}">{{ r.enabled|yesno:"Disable,Enable" }}</a> · <a class="small" href="{% url 'console:traffic_rule_action' 'rewrite' r.id 'delete' %}">Delete</a>{% endif %}</li>
+  {% empty %}<li class="muted">None.</li>{% endfor %}</ul>
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:traffic_rule_add' 'rewrite' %}">Add a rewrite rule</a>{% endif %}
+</section>
+<section class="card"><h2>Tamper hooks {% if hooks_on %}{{ "allowed by ARTEX"|badge:"amber" }}{% else %}{{ "turned off in ARTEX"|badge }}{% endif %}</h2>
+  <ul class="items">{% for r in hooks %}<li>{{ r.name }} {{ r.phase|badge }}{% if not r.enabled %} {{ "off"|badge }}{% endif %}{% if r.note %} <span class="muted small">{{ r.note }}</span>{% endif %}
+    {% if can_manage %} <a class="small" href="{% url 'console:traffic_rule_edit' 'hook' r.id %}">Edit</a> · <a class="small" href="{% url 'console:traffic_rule_action' 'hook' r.id r.enabled|yesno:'disable,enable' %}">{{ r.enabled|yesno:"Disable,Enable" }}</a> · <a class="small" href="{% url 'console:traffic_rule_action' 'hook' r.id 'rollback' %}">Roll back</a> · <a class="small" href="{% url 'console:traffic_rule_action' 'hook' r.id 'delete' %}">Delete</a>{% endif %}</li>
+  {% empty %}<li class="muted">None.</li>{% endfor %}</ul>
+  {% if can_manage %}<a class="btn light small" href="{% url 'console:traffic_rule_add' 'hook' %}">Add a hook</a>{% endif %}
+</section>
+{% endblock %}

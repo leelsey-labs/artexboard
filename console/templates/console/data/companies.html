@@ -1,0 +1,15 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Companies</h1><p class="subtitle">Organisations and the scope that attributes assets to them.</p></div>
+  {% if can_manage %}<div class="actions"><a class="btn" href="{% url 'console:company_add' %}">Add a company</a></div>{% endif %}</div>
+{% include "console/nav.html" %}{% include "console/data/subnav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the companies: {{ error }}</p>{% endif %}
+{% for c in rows %}<section class="card"><h2>{{ c.name }} <span class="muted small">{{ c.asset_count }} asset{{ c.asset_count|pluralize }}</span></h2>
+  <ul class="items">{% for s in c.scope %}<li>{{ s.kind }} <span class="id">{{ s.value|default:s.raw }}</span>{% if s.reason %} <span class="muted small">{{ s.reason }}</span>{% endif %}</li>{% empty %}<li class="muted">No scope.</li>{% endfor %}</ul>
+  {% if can_manage %}<p><a class="small" href="{% url 'console:assets' %}?company={{ c.id }}">Assets</a> · <a class="small" href="{% url 'console:company_scope' c.id %}">Add scope…</a> · <a class="small" href="{% url 'console:company_delete' c.id %}">Delete…</a></p>{% endif %}
+</section>{% empty %}{% if not error %}<section class="card"><p class="empty">No companies.</p></section>{% endif %}{% endfor %}
+{% endblock %}

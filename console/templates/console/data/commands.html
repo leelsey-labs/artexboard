@@ -1,0 +1,16 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Commands</h1><p class="subtitle">Every tool call the agents ran, with its output.</p></div></div>
+{% include "console/nav.html" %}{% include "console/data/subnav.html" %}
+<form method="get" class="filters inline-fields"><label for="f-task" class="sr-only">Task</label><input id="f-task" name="task" value="{{ task }}" placeholder="Task id" size="8"><label for="f-q" class="sr-only">Search</label><input id="f-q" name="q" value="{{ q }}" placeholder="Search"><button class="btn light small">Filter</button></form>
+{% if stats %}<p class="list-inline small">{% for s in stats %}{{ s.tool }} <span class="num">{{ s.calls|default:s.count }}</span>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% if error %}<p class="form-errors" role="alert">Could not read the commands: {{ error }}</p>{% endif %}
+<section class="card">{% for c in rows %}<article class="transcript-entry{% if c.is_error %} error{% endif %}"><div class="muted small">#{{ c.id }} · {{ c.created_at }} · {{ c.worker }} · {{ c.tool }}</div><div class="id">{{ c.command|truncatechars:400 }}</div>{% if c.output %}<details><summary class="small">Output</summary><pre class="text">{{ c.output }}</pre></details>{% endif %}</article>
+{% empty %}<p class="empty">No commands.</p>{% endfor %}
+{% if page > 1 or more %}<nav class="pagination">{% if page > 1 %}<a href="?task={{ task|urlencode }}&q={{ q|urlencode }}&page={{ page|add:-1 }}">Newer</a>{% endif %} <span class="muted">{{ total }} in all</span> {% if more %}<a href="?task={{ task|urlencode }}&q={{ q|urlencode }}&page={{ page|add:1 }}">Older</a>{% endif %}</nav>{% endif %}
+</section>
+{% endblock %}

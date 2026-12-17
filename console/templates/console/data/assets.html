@@ -1,0 +1,31 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>Assets</h1><p class="subtitle">What the agents found. Stored passwords and tokens are never shown here.</p></div></div>
+{% include "console/nav.html" %}{% include "console/data/subnav.html" %}
+{% if counts %}<p class="list-inline small">{% for k, v in counts %}<a href="?type={{ k|urlencode }}">{{ k }} <span class="num">{{ v }}</span></a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+<form method="get" class="filters inline-fields">
+  <label for="f-type" class="sr-only">Type</label><input id="f-type" name="type" value="{{ kind }}" placeholder="Type" size="12">
+  <label for="f-company" class="sr-only">Company</label><input id="f-company" name="company" value="{{ company }}" placeholder="Company id" size="8">
+  <label for="f-task" class="sr-only">Task</label><input id="f-task" name="task" value="{{ task }}" placeholder="Task id" size="8">
+  <label for="f-dsl" class="sr-only">Query</label><input id="f-dsl" name="dsl" value="{{ dsl }}" placeholder="Query, such as port=443">
+  <button class="btn light small">Filter</button>
+</form>
+{% if error %}<p class="form-errors" role="alert">Could not read the assets: {{ error }}</p>{% endif %}
+<section class="card">
+  <form method="post" action="{% url 'console:asset_delete' %}">{% csrf_token %}
+  {% if can_manage %}<div class="bulk-bar bulk-form" data-selection-bar="pk"><span data-selection-label="pk">Select assets to delete them.</span><button class="btn danger small" data-confirm="Delete the selected assets ({count})?">Delete</button></div>{% endif %}
+  <div class="table-wrap"><table class="stack-sm">
+    <thead><tr>{% if can_manage %}<th class="check" scope="col"><label class="check-hit"><input type="checkbox" data-select-all="pk" aria-label="Select all assets"></label></th>{% endif %}<th scope="col">Asset</th><th scope="col">Logins</th></tr></thead>
+    <tbody>{% for a in rows %}<tr>{% if can_manage %}<td class="check"><label class="check-hit"><input type="checkbox" name="pk" value="{{ a.id }}" aria-label="Select asset {{ a.id }}"></label></td>{% endif %}
+      <td data-label="Asset">{% for k, v in a.fields %}<span class="muted small">{{ k }}</span> <span class="id">{{ v }}</span>{% if not forloop.last %} · {% endif %}{% endfor %}</td>
+      <td data-label="Logins">{% if a.auth %}{{ a.auth }} stored{% else %}<span class="muted">none</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="3" class="empty">No assets match.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  </form>
+  {% if page > 1 or more %}<nav class="pagination">{% if page > 1 %}<a href="?type={{ kind|urlencode }}&company={{ company|urlencode }}&task={{ task|urlencode }}&dsl={{ dsl|urlencode }}&page={{ page|add:-1 }}">Previous</a>{% endif %} <span class="muted">{{ total }} in all</span> {% if more %}<a href="?type={{ kind|urlencode }}&company={{ company|urlencode }}&task={{ task|urlencode }}&dsl={{ dsl|urlencode }}&page={{ page|add:1 }}">Next</a>{% endif %}</nav>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,13 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1>{{ title }}</h1><p class="subtitle">Full prompt and reply. This reading is in the audit log.</p></div></div>
+{% include "console/nav.html" %}{% include "console/data/subnav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the record: {{ error }}</p>{% else %}
+<section class="card"><table class="kv">{% for k, v in meta.items %}<tr><th scope="row">{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}</table></section>
+<section class="card"><h2>Request</h2><pre class="text">{{ request_body }}</pre></section>
+<section class="card"><h2>Response</h2><pre class="text">{{ response_body }}</pre></section>{% endif %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{# SPDX-FileCopyrightText: 2026 Leelsey #}
+{# SPDX-License-Identifier: MIT #}
+{% extends "base.html" %}
+{% load ui %}
+
+{% block content %}
+<div class="page-header"><div><h1 class="id">{{ title }}</h1><p class="subtitle"><a href="{% url 'console:workspace' %}?path={{ parent|urlencode }}">Back to the folder</a> · this reading is in the audit log</p></div>
+  <div class="actions"><a class="btn light" href="{% url 'console:workspace_download' %}?path={{ path|urlencode }}">Download</a>{% if can_write and not binary %}<a class="btn light" href="{% url 'console:workspace_edit' %}?path={{ path|urlencode }}">Edit</a>{% endif %}</div></div>
+{% include "console/nav.html" %}
+{% if error %}<p class="form-errors" role="alert">Could not read the file: {{ error }}</p>{% elif binary %}<section class="card"><p class="muted">{% if too_large %}Too large to show{% else %}A binary file{% endif %} ({{ size|filesizeformat }}): download it instead.</p></section>
+{% else %}<section class="card"><pre class="text">{{ content }}</pre></section>{% endif %}
+{% endblock %}
