@@ -3,6 +3,7 @@
 
 """artexboard settings; deployment values come from the environment (see .env.example)."""
 
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -76,10 +77,14 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Runtime data: database, evidence packages, rendered reports. Private to the service user.
 DATA_DIR = Path(env_str('ARTEXBOARD_DATA_DIR', str(BASE_DIR / 'data')))
 DATA_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+DB_PATH = Path(env_str('ARTEXBOARD_DB_PATH', str(DATA_DIR / 'db.sqlite3')))
+# SQLite creates the file under the umask and gives its -wal and -shm files the same mode, so make it 0600 first.
+os.close(os.open(DB_PATH, os.O_CREAT | os.O_RDWR, 0o600))
+os.chmod(DB_PATH, 0o600)
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': Path(env_str('ARTEXBOARD_DB_PATH', str(DATA_DIR / 'db.sqlite3'))),
+        'NAME': DB_PATH,
         # The daemon and the web process write the same file.
         'OPTIONS': {'timeout': 30, 'transaction_mode': 'IMMEDIATE', 'init_command': 'PRAGMA journal_mode=WAL;'},
     },
