@@ -30,7 +30,7 @@ from .snapshot import ReportError
 from .templatetags.report_bounds import bound
 
 DEFAULT_ID = 'board-default'
-DEFAULT_VERSION = 1
+DEFAULT_VERSION = 2
 MAX_TEMPLATE_BYTES = 1 << 20
 TEMPLATE_ID = re.compile(r'^[a-z0-9][a-z0-9-]{0,62}\Z')
 REPORT_ID = re.compile(r'^(final|draft)-[0-9a-f]{16}\Z')
