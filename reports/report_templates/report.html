@@ -4,114 +4,279 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Security assessment report: {{ run.engagement }}</title>
 <style>
-body { font: 15px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f; }
-h1, h2, h3 { line-height: 1.25; }
-h3 { border-top: 1px solid #ddd; padding-top: 1rem; }
-code, pre { font: 13px/1.45 ui-monospace, Menlo, monospace; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f5f7; padding: .75rem; border-radius: 6px; }
-table { border-collapse: collapse; }
-th, td { border: 1px solid #ccc; padding: .3rem .7rem; text-align: right; }
-.draft { border: 2px solid #b00020; padding: .5rem 1rem; color: #b00020; }
-.unverified { color: #8a5300; font-weight: 600; }
-.meta li { list-style: none; }
-.meta { padding-left: 0; }
-footer { margin-top: 3rem; color: #555; font-size: 13px; }
-.summary { border-left: 4px solid #1d1d1f; padding: .25rem 1rem; white-space: pre-wrap; }
-@page { size: A4; margin: 18mm 16mm; }
-@media print { body { margin: 0; max-width: none; font-size: 11pt; } h2 { break-after: avoid; } h3 { break-before: page; break-after: avoid; } h3:first-of-type { break-before: auto; } pre, table, li { break-inside: avoid; } }
+:root {
+  --ink: #16202a; --muted: #5b6b7a; --rule: #c9d1d9; --wash: #f3f5f7; --paper: #fff;
+  --critical: #8e1b3a; --high: #c2410c; --medium: #a86b0c; --low: #2f6f8f; --none: #8795a1;
+  --serif: Charter, "Iowan Old Style", "Bitstream Charter", Georgia, serif;
+  --sans: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--serif); counter-reset: part; }
+main { max-width: 52rem; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
+h1, h2, h3, h4, th, .sans { font-family: var(--sans); }
+h2 { font-size: 1.5rem; line-height: 1.25; font-weight: 600; margin: 3.5rem 0 1.1rem; padding-bottom: .45rem; border-bottom: 2px solid var(--ink); }
+h2.part { counter-increment: part; }
+h2.part::before { content: counter(part) "  "; color: var(--muted); font-variant-numeric: tabular-nums; white-space: pre; }
+h3 { font-size: 1.25rem; line-height: 1.3; font-weight: 600; margin: 0; }
+h4 { font-size: .95rem; font-weight: 600; margin: 1.9rem 0 .45rem; }
+p { margin: 0 0 1rem; max-width: 70ch; }
+a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+a:hover { text-decoration-color: currentColor; }
+code { font: .86em/1.4 var(--mono); overflow-wrap: anywhere; }
+ul { padding-left: 1.2rem; margin: 0 0 1rem; }
+li { margin: .2rem 0; }
+table { width: 100%; border-collapse: collapse; margin: 0 0 1.25rem; font-size: .92rem; }
+th { text-align: left; font-size: .8rem; font-weight: 600; color: var(--muted); padding: .45rem .6rem; border-bottom: 1px solid var(--ink); }
+td { padding: .55rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { color: var(--muted); }
+.scroll { overflow-x: auto; }
+
+/* Severity colour, used by the ribbon, tags, tally, risk list and finding headers. */
+.sev-critical { --sev: var(--critical); }
+.sev-high { --sev: var(--high); }
+.sev-medium { --sev: var(--medium); }
+.sev-low { --sev: var(--low); }
+.tag { display: inline-block; font: 600 .78rem/1 var(--sans); color: #fff; background: var(--sev, var(--none)); padding: .3rem .5rem; border-radius: 3px; white-space: nowrap; vertical-align: .1em; }
+.flag { font: 600 .82rem/1 var(--sans); color: var(--high); white-space: nowrap; }
+
+.draft { font-family: var(--sans); border: 2px solid var(--critical); color: var(--critical); padding: .9rem 1.2rem; margin-bottom: 2rem; }
+.draft ul { margin: .4rem 0 0; }
+
+/* Cover */
+.cover { min-height: 62vh; display: flex; flex-direction: column; }
+.masthead { display: flex; justify-content: space-between; gap: 1rem; font: 500 .9rem/1.4 var(--sans); color: var(--muted); padding-bottom: .7rem; border-bottom: 1px solid var(--rule); margin: 0 0 4.5rem; }
+.cover h1 { font-size: clamp(2.3rem, 5.5vw, 3.6rem); line-height: 1.06; font-weight: 600; letter-spacing: -.02em; margin: 0 0 .8rem; max-width: 17ch; }
+.client { font-size: 1.3rem; margin: 0 0 3rem; }
+.ribbon { display: flex; gap: 3px; height: 2.8rem; margin: 0 0 .8rem; }
+.ribbon span { flex: 1 1 0; min-width: 4px; background: var(--sev, var(--none)); }
+.ribbon.empty { background: var(--wash); }
+.tally { display: flex; flex-wrap: wrap; gap: .4rem 1.75rem; margin: 0 0 2.25rem; font-family: var(--sans); font-size: .95rem; }
+.tally span::before { content: ""; display: inline-block; width: .65rem; height: .65rem; margin-right: .45rem; background: var(--sev, var(--none)); }
+.tally b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1.5rem; margin: auto 0 0; padding-top: 1.25rem; border-top: 1px solid var(--rule); font-size: .92rem; }
+.verdict { font: 500 1.2rem/1.45 var(--sans); max-width: 46ch; margin: 0 0 3rem; }
+.toc { font: .95rem/1.5 var(--sans); margin: 2.5rem 0 0; padding: 1rem 1.25rem; background: var(--wash); }
+.toc ol { margin: 0; padding-left: 1.4rem; columns: 2; column-gap: 2rem; }
+.toc li { margin: .15rem 0; break-inside: avoid; }
+dl { margin: 0; }
+dt { font-family: var(--sans); color: var(--muted); }
+dd { margin: 0; min-width: 0; }
+
+/* Executive summary */
+.summary { font-size: 1.15rem; line-height: 1.65; white-space: pre-wrap; max-width: 62ch; margin-bottom: 1.75rem; }
+.counts td { font: 600 1.7rem/1.2 var(--sans); font-variant-numeric: tabular-nums; border-bottom: 0; padding-top: .7rem; }
+.counts th { border-bottom: 4px solid var(--sev, var(--ink)); color: var(--ink); }
+.counts th:nth-child(5), .counts td:nth-child(5) { border-left: 1px solid var(--rule); padding-left: 1.2rem; }
+.risks { list-style: none; padding: 0; margin: 0 0 1.5rem; }
+.risks li { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: 1rem; align-items: baseline; padding: .6rem 0 .6rem .9rem; border-left: 4px solid var(--sev, var(--none)); border-bottom: 1px solid var(--rule); margin: 0; }
+.risks .tag { justify-self: start; }
+.risks .due { font: .85rem/1.3 var(--sans); color: var(--muted); white-space: nowrap; }
+.coverage { display: flex; align-items: center; gap: 1rem; font: .92rem/1.4 var(--sans); margin: 0 0 1rem; }
+.meter { flex: 0 0 9rem; height: .4rem; background: var(--wash); }
+.meter span { display: block; height: 100%; background: var(--ink); }
+
+/* Remediation plan */
+.plan th:nth-child(2) { width: 34%; }
+.plan td:nth-child(4) { font-size: .88rem; }
+
+/* Findings */
+.finding { margin: 3.5rem 0 0; }
+.finding header { display: grid; grid-template-columns: auto 1fr; gap: .1rem 1rem; padding: 1rem 1rem 1rem 1.1rem; border-left: 6px solid var(--sev, var(--none)); background: var(--wash); }
+.finding header .cat { grid-column: 2; font: .88rem/1.4 var(--sans); color: var(--muted); }
+.finding .no { font: 600 1.25rem/1.3 var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+.keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--rule); }
+.keys div { padding: .7rem 1rem .75rem 1.1rem; border-right: 1px solid var(--rule); }
+.keys div:last-child { border-right: 0; }
+.keys dt { font-size: .78rem; margin-bottom: .2rem; }
+.keys dd { font: 600 1rem/1.3 var(--sans); }
+.gauge { display: block; height: .25rem; background: var(--wash); margin-top: .35rem; }
+.gauge span { display: block; height: 100%; background: var(--sev, var(--none)); }
+.attrs { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.5rem; margin: 1.1rem 0 0; font-size: .9rem; }
+.note { border-left: 3px solid var(--ink); padding: .1rem 0 .1rem 1rem; margin: 1.25rem 0 0; }
+.lead { font-size: 1.08rem; margin: 1.4rem 0 0; white-space: pre-wrap; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-width: 70ch; }
+pre { font: .84rem/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: .8rem 1rem; background: var(--wash); border-left: 3px solid var(--rule); }
+.evidence li { overflow-wrap: anywhere; }
+
+footer { margin-top: 4rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .85rem; }
+
+@media (max-width: 40rem) {
+  main { padding: 1.5rem 1rem 3rem; }
+  .masthead { margin-bottom: 2.5rem; }
+  .facts, .attrs { grid-template-columns: 1fr; gap: 0; }
+  .toc ol { columns: 1; }
+  .facts dd, .attrs dd { margin-bottom: .5rem; }
+  .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .keys div:nth-child(2) { border-right: 0; }
+  .keys div:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
+  .risks li { grid-template-columns: 1fr; gap: .2rem; }
+}
+@page { size: A4; margin: 20mm 16mm 20mm;
+  @top-left { content: "Security assessment report"; font: 8.5pt "Avenir Next", "Helvetica Neue", Arial, sans-serif; color: #5b6b7a; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 8.5pt "Avenir Next", "Helvetica Neue", Arial, sans-serif; color: #5b6b7a; } }
+@page :first { @top-left { content: none; } @bottom-right { content: none; } }
+@media print {
+  body { font-size: 10.5pt; }
+  main { max-width: none; padding: 0; }
+  .toc { display: none; }
+  .cover { min-height: 245mm; break-after: page; }
+  h2 { break-after: avoid; }
+  .findings { break-before: page; }
+  .finding { break-before: page; margin-top: 0; }
+  .findings + .finding { break-before: avoid; }
+  .finding header, .keys, h4 { break-after: avoid; }
+  pre, tr, .risks li, .attrs, .keys, .note { break-inside: avoid; }
+  a { text-decoration: none; }
+}
 </style>
 </head>
 <body>
+<main>
 {% if draft %}<div class="draft"><strong>DRAFT: not for release.</strong> The quality gate did not pass:<ul>{% for g in gate_failures %}<li>{{ g }}</li>{% endfor %}</ul></div>{% endif %}
-<h1>Security assessment report</h1>
-<ul class="meta">
-<li><strong>Engagement:</strong> <code>{{ run.engagement }}</code></li>
-<li><strong>Target:</strong> <code>{{ run.base_url }}</code></li>
-<li><strong>Hosts:</strong> {% for h in run.hosts %}{% if not forloop.first %}, {% endif %}<code>{{ h }}</code>{% endfor %}</li>
-<li><strong>Check profile:</strong> <code>{{ run.profile }}</code></li>
-<li><strong>Run:</strong> <code>{{ run.key }}</code>, ARTEX task <code>{{ run.task_id }}</code>, ARTEX <code>{{ run.artex_version }}</code></li>
-{% if run.models %}<li><strong>Models:</strong> {% for m in run.models %}{% if not forloop.first %}, {% endif %}<code>{{ m }}</code>{% endfor %}</li>{% endif %}
-<li><strong>Started:</strong> {{ run.started }} by <code>{{ run.started_by }}</code></li>
-{% if run.finished %}<li><strong>Finished:</strong> {{ run.finished }} (<code>{{ run.end_reason }}</code>)</li>{% endif %}
-<li><strong>Data snapshot:</strong> <code>{{ data_sha256 }}</code></li>
-</ul>
 
-<h2>Engagement</h2>
-<ul class="meta">
-<li><strong>Name:</strong> {{ engagement.name }}{% if engagement.client %} for {{ engagement.client }}{% endif %}</li>
-{% if engagement.window %}<li><strong>Testing window:</strong> {{ engagement.window }}</li>{% endif %}
-{% if engagement.authorised_by %}<li><strong>Authorised by:</strong> {{ engagement.authorised_by }}</li>{% endif %}
-{% if engagement.authorisation_sha256 %}<li><strong>Authorisation document SHA-256:</strong> <code>{{ engagement.authorisation_sha256 }}</code></li>{% endif %}
-</ul>
-{% if summary %}<h2>Executive summary</h2>
-<p class="summary">{{ summary }}</p>{% endif %}
+<section class="cover">
+<div class="masthead"><span>Security assessment report</span><span>{% if run.finished %}{{ run.finished }}{% else %}{{ run.started }}{% endif %}</span></div>
+<h1>{{ engagement.name }}</h1>
+<p class="client">{% if engagement.client %}Prepared for {{ engagement.client }}{% else %}Engagement <code>{{ run.engagement }}</code>{% endif %}</p>
+{% if findings %}<div class="ribbon" aria-hidden="true">{% for f in findings %}<span class="sev-{{ f.severity|slugify }}"></span>{% endfor %}</div>{% else %}<div class="ribbon empty" aria-hidden="true"></div>{% endif %}
+<p class="tally"><span class="sev-critical"><b>{{ counts.critical }}</b> critical</span><span class="sev-high"><b>{{ counts.high }}</b> high</span><span class="sev-medium"><b>{{ counts.medium }}</b> medium</span><span class="sev-low"><b>{{ counts.low }}</b> low</span></p>
+<p class="verdict">{% if findings %}{{ findings|length }} finding{{ findings|length|pluralize }} reported, the most severe rated {{ findings.0.severity }}.{% else %}No findings are included in this report.{% endif %}</p>
+<dl class="facts">
+<dt>Target</dt><dd><code>{{ run.base_url }}</code></dd>
+{% if engagement.window %}<dt>Testing window</dt><dd>{{ engagement.window }}</dd>{% endif %}
+{% if engagement.authorised_by %}<dt>Authorised by</dt><dd>{{ engagement.authorised_by }}</dd>{% endif %}
+<dt>Run</dt><dd><code>{{ run.key }}</code>, started {{ run.started }}{% if run.finished %}, finished {{ run.finished }}{% endif %}</dd>
+<dt>Data snapshot</dt><dd><code>{{ data_sha256 }}</code></dd>
+</dl>
+</section>
 
-<h2>Summary</h2>
-<table>
-<tr><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Verified</th><th>Unverified</th></tr>
+<nav class="toc" aria-label="Contents"><ol>
+<li><a href="#summary">Executive summary</a></li>
+<li><a href="#overview">Findings overview</a></li>
+{% if findings %}<li><a href="#plan">Remediation plan</a></li>{% endif %}
+{% if changes %}<li><a href="#changes">Changes since the previous run</a></li>{% endif %}
+<li><a href="#scope">Scope and method</a></li>
+<li><a href="#findings">Findings</a></li>
+</ol></nav>
+
+<h2 class="part" id="summary">Executive summary</h2>
+{% if summary %}<p class="summary">{{ summary }}</p>{% endif %}
+<div class="scroll"><table class="counts">
+<tr><th class="sev-critical">Critical</th><th class="sev-high">High</th><th class="sev-medium">Medium</th><th class="sev-low">Low</th><th>Verified</th><th>Unverified</th></tr>
 <tr><td>{{ counts.critical }}</td><td>{{ counts.high }}</td><td>{{ counts.medium }}</td><td>{{ counts.low }}</td><td>{{ counts.verified }}</td><td>{{ counts.unverified }}</td></tr>
-</table>
-{% if categories %}<table>
-<tr><th>Category</th><th>Findings</th></tr>
-{% for c in categories %}<tr><td>{{ c.name }}</td><td>{{ c.findings|length }}</td></tr>{% endfor %}
-</table>{% endif %}
-{% if counts.unverified %}<p>Findings marked <span class="unverified">unverified</span> were reported by the automated assessment but not independently confirmed.</p>{% endif %}
+</table></div>
+{% if counts.critical or counts.high %}<h4>Fix first</h4>
+<ul class="risks">{% for f in findings %}{% if f.severity == 'critical' or f.severity == 'high' %}<li class="sev-{{ f.severity|slugify }}"><span class="tag">{{ f.severity }}</span><a href="#finding-{{ forloop.counter }}">{{ f.name }}</a><span class="due">{% if f.due %}fix by {{ f.due }}{% else %}no fix date{% endif %}</span></li>{% endif %}{% endfor %}</ul>{% endif %}
+{% if coverage.enabled %}<div class="coverage">{% if coverage.pct %}<span class="meter" aria-hidden="true"><span style="width: {{ coverage.pct }}%"></span></span>{% endif %}<span>Coverage: {{ coverage.tested }} of {{ coverage.denominator }} test cells{% if coverage.pct %} ({{ coverage.pct }} %){% endif %}, {% if coverage.complete %}complete{% else %}<code>{{ coverage.state }}</code>{% endif %}.</span></div>{% endif %}
+{% if overdue %}<p class="sans">Past their fix date: {% for i in overdue %}{% if not forloop.first %}, {% endif %}<code>{{ i }}</code>{% endfor %}.</p>{% endif %}
+{% if counts.unverified %}<p>Findings marked <span class="flag">unverified</span> were reported by the automated assessment but not independently confirmed.</p>{% endif %}
 
-{% if coverage.enabled %}<p>Coverage: {{ coverage.tested }} of {{ coverage.denominator }} test cells{% if coverage.pct %} ({{ coverage.pct }} %){% endif %}, {% if coverage.complete %}complete{% else %}<code>{{ coverage.state }}</code>{% endif %}.</p>{% endif %}
-{% if overdue %}<p>Past their fix date: {% for i in overdue %}{% if not forloop.first %}, {% endif %}<code>{{ i }}</code>{% endfor %}.</p>{% endif %}
-{% if traffic %}<p>Recorded traffic kept as evidence:</p>
-<ul>{% for t in traffic %}<li>HAR SHA-256 <code>{{ t.sha256 }}</code> ({{ t.entries }} requests{% if t.truncated %}, truncated{% endif %}), captured {{ t.captured }}</li>{% endfor %}</ul>{% endif %}
+<h2 class="part" id="overview">Findings overview</h2>
+{% if findings %}<div class="scroll"><table>
+<tr><th class="num">#</th><th>Finding</th><th>Severity</th><th class="num">CVSS</th><th>Verification</th><th class="num">Fix by</th></tr>
+{% for f in findings %}<tr>
+<td class="num">{{ forloop.counter }}</td>
+<td><a href="#finding-{{ forloop.counter }}">{{ f.name }}</a>{% if f.category %}<br><span class="muted">{{ f.category }}</span>{% endif %}</td>
+<td><span class="tag sev-{{ f.severity|slugify }}">{{ f.severity }}</span></td>
+<td class="num">{{ f.cvss_score }}</td>
+<td>{% if f.verified %}{{ f.verification }}{% else %}<span class="flag">unverified</span>{% endif %}</td>
+<td class="num">{% if f.due %}{{ f.due }}{% else %}<span class="muted">none</span>{% endif %}</td>
+</tr>{% endfor %}
+</table></div>{% else %}<p>No findings are included in this report.</p>{% endif %}
+{% if categories %}<h4>By category</h4>
+<div class="scroll"><table>
+<tr><th>Category</th><th class="num">Findings</th></tr>
+{% for c in categories %}<tr><td>{{ c.name }}</td><td class="num">{{ c.findings|length }}</td></tr>{% endfor %}
+</table></div>{% endif %}
 
-<h2>Scope and method</h2>
-<p>The assessment was run by ARTEX under the check profile above, with automatic approval off and new hosts held for operator approval. Every approval was decided by a person and recorded in the board's audit log.{% if run.timeout_seconds %} The run was limited to {{ run.timeout_seconds }} seconds.{% endif %}</p>
-<p>Operator-approved scope:</p>
-<ul>{% for s in run.scope %}<li><code>{{ s.kind }}</code> <code>{{ s.value }}</code>{% if not s.added %} (not registered in ARTEX){% endif %}</li>{% empty %}<li>none beyond the target hosts</li>{% endfor %}</ul>
-<p>Goals:</p>
-<ul>{% for g in run.goals %}<li>[<code>{{ g.state }}</code>] {{ g.text }}{% if g.waiver_reason %} (waived: {{ g.waiver_reason }}){% endif %}</li>{% empty %}<li>none recorded</li>{% endfor %}</ul>
+{% if findings %}<h2 class="part" id="plan">Remediation plan</h2>
+<p>Every finding with its fix, in the order to work through them. The full remediation advice is in each finding.</p>
+<div class="scroll"><table class="plan">
+<tr><th class="num">#</th><th>Finding</th><th class="num">Fix by</th><th>Remediation</th></tr>
+{% for f in findings %}<tr class="sev-{{ f.severity|slugify }}">
+<td class="num">{{ forloop.counter }}</td>
+<td><span class="tag">{{ f.severity }}</span><br><a href="#finding-{{ forloop.counter }}">{{ f.name }}</a></td>
+<td class="num">{% if f.due %}{{ f.due }}{% else %}<span class="muted">none</span>{% endif %}</td>
+<td>{% if f.part.remediation %}{{ f.part.remediation|truncatechars:280 }}{% else %}<span class="muted">No remediation section.</span>{% endif %}</td>
+</tr>{% endfor %}
+</table></div>{% endif %}
 
-{% if changes %}
-<h2>Changes since run <code>{{ changes.baseline }}</code></h2>
-<p>New: {{ changes.new|length }}</p><ul>{% for c in changes.new %}<li><code>{{ c.severity }}</code> {{ c.name }}</li>{% endfor %}</ul>
-<p>Persisting: {{ changes.persisting|length }}</p><ul>{% for c in changes.persisting %}<li><code>{{ c.severity }}</code> {{ c.name }}</li>{% endfor %}</ul>
-<p>Resolved: {{ changes.resolved|length }}</p><ul>{% for c in changes.resolved %}<li><code>{{ c.severity }}</code> {{ c.name }}</li>{% endfor %}</ul>
-{% endif %}
+{% if changes %}<h2 class="part" id="changes">Changes since run <code>{{ changes.baseline }}</code></h2>
+<div class="scroll"><table>
+<tr><th>Change</th><th class="num">Count</th><th>Findings</th></tr>
+<tr><td>New</td><td class="num">{{ changes.new|length }}</td><td>{% for c in changes.new %}<span class="tag sev-{{ c.severity|slugify }}">{{ c.severity }}</span> {{ c.name }}<br>{% empty %}<span class="muted">none</span>{% endfor %}</td></tr>
+<tr><td>Persisting</td><td class="num">{{ changes.persisting|length }}</td><td>{% for c in changes.persisting %}<span class="tag sev-{{ c.severity|slugify }}">{{ c.severity }}</span> {{ c.name }}<br>{% empty %}<span class="muted">none</span>{% endfor %}</td></tr>
+<tr><td>Resolved</td><td class="num">{{ changes.resolved|length }}</td><td>{% for c in changes.resolved %}<span class="tag sev-{{ c.severity|slugify }}">{{ c.severity }}</span> {{ c.name }}<br>{% empty %}<span class="muted">none</span>{% endfor %}</td></tr>
+</table></div>{% endif %}
 
-<h2>Findings</h2>
+<h2 class="part" id="scope">Scope and method</h2>
+<p>The assessment was run by ARTEX under the check profile <code>{{ run.profile }}</code>, with automatic approval off and new hosts held for operator approval. Every approval was decided by a person and recorded in the board's audit log.{% if run.timeout_seconds %} The run was limited to {{ run.timeout_seconds }} seconds.{% endif %}</p>
+<dl class="attrs">
+<dt>Hosts</dt><dd>{% for h in run.hosts %}{% if not forloop.first %}, {% endif %}<code>{{ h }}</code>{% endfor %}</dd>
+<dt>Approved scope</dt><dd>{% for s in run.scope %}<code>{{ s.kind }}</code> <code>{{ s.value }}</code>{% if not s.added %} <span class="muted">(not registered in ARTEX)</span>{% endif %}<br>{% empty %}none beyond the target hosts{% endfor %}</dd>
+<dt>ARTEX</dt><dd>version <code>{{ run.artex_version }}</code>, task <code>{{ run.task_id }}</code>{% if run.finished %}, ended <code>{{ run.end_reason }}</code>{% endif %}</dd>
+{% if run.models %}<dt>Models</dt><dd>{% for m in run.models %}{% if not forloop.first %}, {% endif %}<code>{{ m }}</code>{% endfor %}</dd>{% endif %}
+<dt>Started by</dt><dd>{{ run.started_by }}</dd>
+{% if engagement.authorisation_sha256 %}<dt>Authorisation document</dt><dd>SHA-256 <code>{{ engagement.authorisation_sha256 }}</code></dd>{% endif %}
+</dl>
+<h4>Goals</h4>
+<div class="scroll"><table>
+<tr><th>State</th><th>Goal</th></tr>
+{% for g in run.goals %}<tr><td><code>{{ g.state }}</code></td><td>{{ g.text }}{% if g.waiver_reason %}<br><span class="muted">Waived: {{ g.waiver_reason }}</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="2" class="muted">None recorded.</td></tr>{% endfor %}
+</table></div>
+
+<h2 class="part findings" id="findings">Findings</h2>
 {% for f in findings %}
-<h3>{{ forloop.counter }}. {{ f.name }}</h3>
-<ul>
-<li><strong>Severity:</strong> <code>{{ f.severity }}</code>; <strong>CVSS v3.1:</strong> {{ f.cvss_score }}{% if f.cvss_vector %} (<code>{{ f.cvss_vector }}</code>){% endif %}</li>
-<li><strong>Verification:</strong> <code>{{ f.verification }}</code>{% if not f.verified %} <span class="unverified">(unverified)</span>{% endif %}; proof-of-exploit level {{ f.poe_level }}</li>
-<li><strong>Class:</strong> <code>{{ f.vulnclass }}</code>{% if f.cwe %}; {{ f.cwe|join:", " }}{% endif %}{% if f.owasp %}; {{ f.owasp|join:", " }}{% endif %} ({{ f.class_source }})</li>
-<li><strong>Category:</strong> {% if f.category %}{{ f.category }} ({{ f.category_source }}){% else %}none{% endif %}</li>
-<li><strong>ARTEX finding:</strong> <code>{{ f.id }}</code>, revision {{ f.revision }}</li>
-{% if f.due %}<li><strong>Fix by:</strong> {{ f.due }}</li>{% endif %}
-{% if f.triage_note %}<li><strong>Reviewer note:</strong> {{ f.triage_note }}</li>{% endif %}
-</ul>
-<h4>Summary</h4>
-<pre>{{ f.summary }}</pre>
+<article class="finding sev-{{ f.severity|slugify }}" id="finding-{{ forloop.counter }}">
+<header><span class="no">{{ forloop.counter }}</span><h3>{{ f.name }}</h3>{% if f.category %}<span class="cat">{{ f.category }}</span>{% endif %}</header>
+<dl class="keys">
+<div><dt>Severity</dt><dd><span class="tag">{{ f.severity }}</span></dd></div>
+<div><dt>CVSS v3.1</dt><dd>{{ f.cvss_score }}{% if f.cvss_vector %}<span class="gauge" aria-hidden="true"><span style="width: {% widthratio f.cvss_score 10 100 %}%"></span></span>{% endif %}</dd></div>
+<div><dt>Verification</dt><dd>{% if f.verified %}{{ f.verification }}{% else %}<span class="flag">unverified</span>{% endif %}</dd></div>
+<div><dt>Fix by</dt><dd>{% if f.due %}{{ f.due }}{% else %}<span class="muted">none</span>{% endif %}</dd></div>
+</dl>
+<dl class="attrs">
+{% if f.cvss_vector %}<dt>CVSS vector</dt><dd><code>{{ f.cvss_vector }}</code></dd>{% endif %}
+<dt>Class</dt><dd>{{ f.vulnclass }}{% if f.cwe %}; {{ f.cwe|join:", " }}{% endif %}{% if f.owasp %}; {{ f.owasp|join:", " }}{% endif %} <span class="muted">({{ f.class_source }})</span></dd>
+<dt>Category</dt><dd>{% if f.category %}{{ f.category }} <span class="muted">({{ f.category_source }})</span>{% else %}none{% endif %}</dd>
+<dt>Proof of exploit</dt><dd>level {{ f.poe_level }}, verification {{ f.verification }}</dd>
+<dt>ARTEX finding</dt><dd><code>{{ f.id }}</code>, revision {{ f.revision }}</dd>
+</dl>
+{% if f.triage_note %}<p class="note"><span class="muted sans">Reviewer note:</span> {{ f.triage_note }}</p>{% endif %}
+<p class="lead">{{ f.summary }}</p>
 {% for s in f.sections %}<h4>{{ s.title }}</h4>
-<pre>{{ s.body }}</pre>
+{% with t=s.title|lower %}{% if 'poc' in t or 'proof' in t or 'reproduc' in t or 'evidence' in t or 'request' in t %}<pre>{{ s.body }}</pre>{% else %}<p class="text">{{ s.body }}</p>{% endif %}{% endwith %}
 {% endfor %}
-<h4>Evidence</h4>
-<ul>
-{% if f.evidence %}<li>Package SHA-256 <code>{{ f.evidence.sha256 }}</code> ({{ f.evidence.size|human_bytes }}, evidence version {{ f.evidence.evidence_version }}); offline verification: {{ f.evidence.verify }}{% if f.evidence.verify_note %} ({{ f.evidence.verify_note }}){% endif %}</li>{% else %}<li>No evidence package.</li>{% endif %}
+<h4>Evidence package</h4>
+<ul class="evidence">
+{% if f.evidence %}<li>SHA-256 <code>{{ f.evidence.sha256 }}</code>, {{ f.evidence.size|human_bytes }}, evidence version {{ f.evidence.evidence_version }}; offline verification: {{ f.evidence.verify }}{% if f.evidence.verify_note %} ({{ f.evidence.verify_note }}){% endif %}</li>{% else %}<li>No evidence package.</li>{% endif %}
 {% for b in f.bindings %}<li><code>{{ b.role }}</code>: <code>{{ b.method }}</code> <code>{{ b.url }}</code> returned {{ b.status }} (snapshot <code>{{ b.snapshot_id }}</code>)</li>{% endfor %}
 </ul>
 {% if f.retests %}<h4>Retests</h4>
 <ul>{% for r in f.retests %}<li><code>{{ r.verdict }}</code> (<code>{{ r.status }}</code>{% if r.finished %}, {{ r.finished }}{% endif %}): {{ r.summary }}</li>{% endfor %}</ul>{% endif %}
+</article>
 {% empty %}
 <p>No findings are included in this report.</p>
 {% endfor %}
 
-{% if excluded %}
-<h2>Excluded findings</h2>
-<ul>{% for e in excluded %}<li><code>{{ e.id }}</code> {{ e.name }}: {{ e.reason }}</li>{% endfor %}</ul>
-{% endif %}
+{% if excluded or traffic %}<h2>Appendix</h2>{% endif %}
+{% if excluded %}<h4>Excluded findings</h4>
+<div class="scroll"><table>
+<tr><th>ARTEX finding</th><th>Name</th><th>Severity</th><th>Reason</th></tr>
+{% for e in excluded %}<tr><td><code>{{ e.id }}</code></td><td>{{ e.name }}</td><td><span class="tag sev-{{ e.severity|slugify }}">{{ e.severity }}</span></td><td>{{ e.reason }}</td></tr>{% endfor %}
+</table></div>{% endif %}
+{% if traffic %}<h4>Recorded traffic</h4>
+<ul>{% for t in traffic %}<li>HAR SHA-256 <code>{{ t.sha256 }}</code>, {{ t.entries }} requests{% if t.truncated %}, truncated{% endif %}, captured {{ t.captured }}</li>{% endfor %}</ul>{% endif %}
+
 <footer>{{ trust }}</footer>
+</main>
 </body>
 </html>
